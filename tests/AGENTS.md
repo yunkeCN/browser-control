@@ -26,7 +26,7 @@ End-to-end test suite for the Browser Control. Validates the complete stack: dae
 
 ### Testing Requirements
 
-- Run with daemon started: `node ../daemon/daemon.js &` then `bash e2e-test.sh`
+- Run with daemon started: `node ../skills/browser-control/scripts/daemon.js &` then `bash e2e-test.sh`
 - Clean exit should show "All tests passed!" in green
 - Non-zero exit means either daemon issue or test failure — check output
 - Each test is independent but sequential (later tests depend on earlier ones for session state)

@@ -19,3 +19,10 @@ test('fixture E2E script exists and is runnable without Chrome extension', () =>
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /fixture e2e ok/);
 });
+
+
+test('root package points public browser-control bin and tests at the skill layout', () => {
+  const pkg = require(path.join(root, 'package.json'));
+  assert.equal(pkg.bin['browser-control'], './skills/browser-control/scripts/browser-control.js');
+  assert.doesNotMatch(pkg.scripts.test, /daemon\/tests|daemon\\tests/);
+});

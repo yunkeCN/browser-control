@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const path = require('node:path');
+const { daemonScript } = require('./helpers/browser-control-paths');
 
 const port = 11087;
 
@@ -23,7 +24,7 @@ async function waitHealth() {
 }
 
 test('daemon exposes health and validates command envelopes without extension', async (t) => {
-  const child = spawn(process.execPath, [path.resolve(__dirname, '..', 'daemon', 'daemon.js')], { stdio: 'ignore', env: { ...process.env, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(__dirname, '.tmp-artifacts') } });
+  const child = spawn(process.execPath, [daemonScript], { stdio: 'ignore', env: { ...process.env, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(__dirname, '.tmp-artifacts') } });
   t.after(() => child.kill('SIGTERM'));
   const health = await waitHealth();
   assert.equal(health.status, 200);

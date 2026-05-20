@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { protocolModule, artifactStoreModule } = require('./helpers/browser-control-paths');
 const {
   COMMANDS,
   normalizeRequest,
@@ -12,8 +13,8 @@ const {
   createResultEnvelope,
   mapNetworkCommand,
   ProtocolError
-} = require('../daemon/protocol');
-const { ArtifactStore, extractArtifacts } = require('../daemon/artifact-store');
+} = require(protocolModule);
+const { ArtifactStore, extractArtifacts } = require(artifactStoreModule);
 
 test('protocol validates all supported command envelopes', () => {
   for (const command of Object.keys(COMMANDS)) {
