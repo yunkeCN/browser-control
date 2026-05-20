@@ -20,6 +20,7 @@ test('daemon start is idempotent and reuses an existing singleton on the configu
   const port = String(13000 + Math.floor(Math.random() * 1000));
   const env = {
     HOME: home,
+    BROWSER_CONTROL_HOME: home,
     BROWSER_CONTROL_HOST: '127.0.0.1',
     BROWSER_CONTROL_PORT: port,
     BROWSER_CONTROL_ARTIFACT_DIR: path.join(home, 'artifacts')

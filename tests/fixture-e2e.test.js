@@ -3,7 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const { WebSocket } = require('ws');
 
@@ -37,7 +39,8 @@ async function waitForHealth() {
 }
 
 test('fixture E2E: daemon validates commands and dispatches through extension WebSocket backend', async (t) => {
-  const daemon = spawn(process.execPath, [daemonScript], { cwd: path.join(root, 'skills', 'browser-control', 'scripts'), stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, BROWSER_CONTROL_PORT: String(port) } });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-home-'));
+  const daemon = spawn(process.execPath, [daemonScript], { cwd: path.join(root, 'skills', 'browser-control', 'scripts'), stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, BROWSER_CONTROL_HOME: home, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(home, 'artifacts') } });
   t.after(async () => {
     daemon.kill('SIGTERM');
     await new Promise(resolve => daemon.once('exit', resolve));

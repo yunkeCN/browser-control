@@ -5,7 +5,8 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 
-const DEFAULT_ARTIFACT_DIR = process.env.BROWSER_CONTROL_ARTIFACT_DIR || path.join(os.homedir(), '.browser-control', 'artifacts');
+const BROWSER_CONTROL_HOME = process.env.BROWSER_CONTROL_HOME || path.join(os.homedir(), '.browser-control');
+const DEFAULT_ARTIFACT_DIR = process.env.BROWSER_CONTROL_ARTIFACT_DIR || path.join(BROWSER_CONTROL_HOME, 'artifacts');
 
 const MIME_BY_KIND = {
   screenshot: { png: 'image/png', jpeg: 'image/jpeg' },

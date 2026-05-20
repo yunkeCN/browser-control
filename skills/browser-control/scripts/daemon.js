@@ -9,16 +9,19 @@ const path = require('node:path');
 const { WebSocketServer } = require('ws');
 const { normalizeRequest, validateRequest, protocolErrorFrom, createResultEnvelope, mapNetworkCommand } = require('./protocol');
 const { ArtifactStore, extractArtifacts } = require('./artifact-store');
+const os = require('node:os');
 
 // ─── Configuration ───────────────────────────────────────────────────
+
+const BROWSER_CONTROL_HOME = process.env.BROWSER_CONTROL_HOME || path.join(os.homedir(), '.browser-control');
 
 const CONFIG = {
   host: process.env.BROWSER_CONTROL_HOST || '127.0.0.1',
   port: Number(process.env.BROWSER_CONTROL_PORT || 10087),
-  logDir: path.join(require('node:os').homedir(), '.browser-control'),
-  pidFile: path.join(require('node:os').homedir(), '.browser-control', 'daemon.pid'),
-  logFile: path.join(require('node:os').homedir(), '.browser-control', 'daemon.log'),
-  artifactDir: process.env.BROWSER_CONTROL_ARTIFACT_DIR || path.join(require('node:os').homedir(), '.browser-control', 'artifacts'),
+  logDir: BROWSER_CONTROL_HOME,
+  pidFile: path.join(BROWSER_CONTROL_HOME, 'daemon.pid'),
+  logFile: path.join(BROWSER_CONTROL_HOME, 'daemon.log'),
+  artifactDir: process.env.BROWSER_CONTROL_ARTIFACT_DIR || path.join(BROWSER_CONTROL_HOME, 'artifacts'),
   maxLogSize: 10 * 1024 * 1024, // 10MB
 };
 

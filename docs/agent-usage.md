@@ -24,7 +24,7 @@ Browser Control is delivered to agents as the `skills/browser-control` package. 
 1. Use `navigate` or `find_tab` to establish the working tab.
 2. Call `snapshot` before interacting.
 3. Prefer `@e` references from the latest snapshot for `click`, `fill`, `press`, `select_option`, and `set_checked`.
-4. Verify state changes with a new `snapshot` or, when visual evidence matters, with `scripts/screenshot.sh`.
+4. Verify state changes with a new `snapshot` or, when visual evidence matters, with `skills/browser-control/scripts/screenshot.sh`.
 5. Close tabs or sessions with `close_tab` / `close_session` when done.
 
 Example:

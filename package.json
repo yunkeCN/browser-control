@@ -11,8 +11,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.js",
-    "build": "node scripts/build.js",
-    "lint": "node scripts/lint.js",
+    "build": "node skills/browser-control/scripts/build.js",
+    "lint": "node skills/browser-control/scripts/lint.js",
     "e2e:fixture": "node tests/fixture-e2e.test.js",
     "e2e:live": "bash tests/e2e-test.sh"
   },

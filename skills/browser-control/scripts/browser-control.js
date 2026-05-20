@@ -7,7 +7,8 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 
-const LOG_DIR = path.join(os.homedir(), '.browser-control');
+const BROWSER_CONTROL_HOME = process.env.BROWSER_CONTROL_HOME || path.join(os.homedir(), '.browser-control');
+const LOG_DIR = BROWSER_CONTROL_HOME;
 const PID_FILE = path.join(LOG_DIR, 'daemon.pid');
 const LOCK_FILE = path.join(LOG_DIR, 'daemon.lock');
 const LOG_FILE = path.join(LOG_DIR, 'daemon.log');

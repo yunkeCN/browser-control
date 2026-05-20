@@ -3,11 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const cli = path.join(__dirname, '..', 'skills', 'browser-control', 'scripts', 'browser-control.js');
 const port = 12187;
-const env = { ...process.env, BROWSER_CONTROL_PORT: String(port) };
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-home-'));
+const env = { ...process.env, HOME: home, BROWSER_CONTROL_HOME: home, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(home, 'artifacts') };
 
 function run(args) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env, timeout: 20000 });

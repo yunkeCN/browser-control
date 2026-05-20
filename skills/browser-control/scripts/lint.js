@@ -3,7 +3,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '..', '..', '..');
 const dirs = ['bin', 'extension', 'skills', 'tests'];
 const files = [];
 function exists(p) { try { fs.accessSync(p); return true; } catch { return false; } }

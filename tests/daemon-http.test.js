@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { daemonScript } = require('./helpers/browser-control-paths');
 
@@ -24,7 +26,8 @@ async function waitHealth() {
 }
 
 test('daemon exposes health and validates command envelopes without extension', async (t) => {
-  const child = spawn(process.execPath, [path.resolve(__dirname, '..', 'skills', 'browser-control', 'scripts', 'daemon.js')], { stdio: 'ignore', env: { ...process.env, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(__dirname, '.tmp-artifacts') } });
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-home-'));
+  const child = spawn(process.execPath, [path.resolve(__dirname, '..', 'skills', 'browser-control', 'scripts', 'daemon.js')], { stdio: 'ignore', env: { ...process.env, BROWSER_CONTROL_HOME: home, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(home, 'artifacts') } });
   t.after(() => child.kill('SIGTERM'));
   const health = await waitHealth();
   assert.equal(health.status, 200);
