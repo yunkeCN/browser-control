@@ -1,22 +1,22 @@
 # Browser Control
 
-Browser Control is a local Chrome automation bridge for AI agents. The source tree is organized around two core modules:
+Browser Control 是面向 AI Agent 的本地 Chrome 自动化桥接工具。源码按两个核心模块组织：
 
 ```text
 browser-control/
-├── extension/                 # Chrome MV3 extension
-└── skills/browser-control/    # Agent skill package + daemon/runtime scripts
+├── extension/                 # Chrome MV3 扩展
+└── skills/browser-control/    # Agent Skill 包 + daemon/运行时脚本
 ```
 
-Runtime flow:
+运行链路：
 
 ```text
-AI agent -> Browser Control skill scripts -> localhost HTTP daemon -> WebSocket -> Chrome extension -> browser DOM
+AI Agent -> Browser Control skill scripts -> localhost HTTP daemon -> WebSocket -> Chrome extension -> browser DOM
 ```
 
-The Chrome extension lets agents work in the user's real logged-in Chrome. The skill package contains the agent-facing `SKILL.md`, reference docs, daemon CLI, diagnostics, artifact helpers, and session utilities.
+Chrome 扩展让 Agent 可以操作用户真实、已登录的 Chrome。Skill 包包含面向 Agent 的 `SKILL.md`、参考文档、daemon CLI、诊断、产物辅助脚本和 session 工具。
 
-## Quick start for development
+## 开发快速开始
 
 ```bash
 npm install
@@ -28,49 +28,49 @@ node skills/browser-control/scripts/browser-control.js start --json
 node skills/browser-control/scripts/browser-control.js doctor --json
 ```
 
-Load the extension from `dist/extension` after `npm run build`, or from `extension/` while developing, in `chrome://extensions` with Developer mode enabled.
+执行 `npm run build` 后，从 `dist/extension` 加载扩展；开发时也可以直接从 `extension/` 加载。打开 `chrome://extensions` 并启用开发者模式后选择对应目录。
 
-Defaults:
+默认值：
 
-- Daemon URL: `http://127.0.0.1:10087`
-- Extension WebSocket: `ws://127.0.0.1:10087/ws`
-- Artifact directory: `~/.browser-control/artifacts`
+- Daemon URL：`http://127.0.0.1:10087`
+- Extension WebSocket：`ws://127.0.0.1:10087/ws`
+- 产物目录：`~/.browser-control/artifacts`
 
-Environment overrides: `BROWSER_CONTROL_HOST`, `BROWSER_CONTROL_PORT`, and `BROWSER_CONTROL_ARTIFACT_DIR`.
+可通过环境变量覆盖：`BROWSER_CONTROL_HOST`、`BROWSER_CONTROL_PORT`、`BROWSER_CONTROL_ARTIFACT_DIR`。
 
-## Install the skill for an agent client
+## 为 Agent 客户端安装 Skill
 
-The repository exposes an installer CLI for copying or symlinking `skills/browser-control` into an agent client's skill directory:
+仓库提供安装 CLI，可将 `skills/browser-control` 复制或软链接到 Agent 客户端的 skill 目录：
 
 ```bash
 node bin/browser-control-install-skill.js --client codex --dry-run --json
 node bin/browser-control-install-skill.js --client codex --mode copy --force
 ```
 
-Use `--target <dir>` for explicit installs, `--mode copy|symlink`, and `--client all` to attempt known clients. Installer output includes the Chrome extension path to load.
+使用 `--target <dir>` 指定安装目录，使用 `--mode copy|symlink` 选择复制或软链接，使用 `--client all` 尝试已知客户端。安装器输出会包含需要加载的 Chrome 扩展路径。
 
 ## Browser Control CLI
 
-Use the bundled CLI directly during development:
+开发时可直接使用内置 CLI：
 
 ```bash
 node skills/browser-control/scripts/browser-control.js <command> [options]
 ```
 
-When installed through package bins or an agent skill install, `browser-control` may be available on `PATH`.
+通过 package bin 或 skill 安装后，`browser-control` 也可能已在 `PATH` 中可用。
 
-Common commands:
+常用命令：
 
-- `start [--json]`: start or reuse the singleton daemon.
-- `status [--json]`: show daemon and extension state.
-- `doctor [--json]`: run daemon, Chrome, and extension diagnostics.
-- `diagnose daemon|chrome|extension [--json]`: inspect one layer.
-- `logs [-n N] [-f]`: print or follow daemon logs.
-- `stop [--json]`: stop the daemon.
+- `start [--json]`：启动或复用单例 daemon。
+- `status [--json]`：查看 daemon 与扩展状态。
+- `doctor [--json]`：执行 daemon、Chrome、扩展诊断。
+- `diagnose daemon|chrome|extension [--json]`：只诊断某一层。
+- `logs [-n N] [-f]`：打印或跟随 daemon 日志。
+- `stop [--json]`：停止 daemon。
 
-## Command API
+## 命令 API
 
-POST typed envelopes to `/command`:
+向 `/command` POST 类型化 envelope：
 
 ```json
 {
@@ -83,15 +83,15 @@ POST typed envelopes to `/command`:
 }
 ```
 
-Supported commands include `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `screenshot`, `save_as_pdf`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `list_tabs`, `close_tab`, and `close_session`.
+支持的命令包括：`navigate`、`find_tab`、`snapshot`、`click`、`fill`、`press`、`select_option`、`set_checked`、`wait_for`、`evaluate`、`screenshot`、`save_as_pdf`、`network_start`、`network_list`、`network_detail`、`network_stop`、`upload`、`download`、`list_tabs`、`close_tab`、`close_session`。
 
-See `skills/browser-control/references/api.md` for the full API and CLI reference.
+完整 API 与 CLI 参考见 `skills/browser-control/references/api.md`。
 
-## Validation
+## 验证
 
-- Static: `npm run typecheck`
-- Unit/integration: `npm test`
-- JS syntax lint: `npm run lint`
-- Build artifacts: `npm run build`
-- Fixture E2E: `npm run e2e:fixture`
-- Live extension smoke: `npm run e2e:live` after loading the extension.
+- 静态类型：`npm run typecheck`
+- 单元/集成测试：`npm test`
+- JS 语法检查：`npm run lint`
+- 构建产物：`npm run build`
+- Fixture E2E：`npm run e2e:fixture`
+- Live 扩展冒烟：加载扩展后运行 `npm run e2e:live`
