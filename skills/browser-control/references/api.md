@@ -110,13 +110,34 @@ Arguments: optional `tabId`, optional `maxDepth`.
 
 Click an element by `@e` reference or CSS selector.
 
-Arguments: `selector` required, optional `tabId`.
+Arguments: `selector` required, optional `tabId`, `strategy`, `force`, `button`, `clickCount`, `modifiers`, `expectChange`, `observe`.
+
+Strategies:
+
+- `auto` default: prefer real CDP mouse input when safe, otherwise use DOM pointer fallback with a warning.
+- `cdp_mouse`: use Chrome debugger mouse events. If debugger ownership is unavailable, return a recoverable error instead of silently falling back.
+- `dom_pointer`: dispatch one pointer/mouse sequence against the hit-tested target. It does not call `el.click()` after a successful sequence.
+- `element_click`: explicitly call `el.click()`. This is an escape hatch, not the default, and may bypass pointer/mouse semantics.
+
+Diagnostics may include `strategyUsed`, `target`, `hitTest`, `focusBefore`, `focusAfter`, and `warnings`. Covered targets fail by default with covering element details; use `force:true` only after confirming the overlay should be bypassed.
+
+```json
+{"command":"click","args":{"selector":"@e4","strategy":"auto","expectChange":true}}
+```
 
 ### `fill`
 
 Clear and fill an input, textarea, contenteditable element, or select.
 
-Arguments: `selector` and `value` required, optional `tabId`.
+Arguments: `selector` and `value` required, optional `tabId`, `strategy`, `clear`, `commit`, `expectChange`, `observe`.
+
+Strategies:
+
+- `native_setter` default: use the native value setter plus input/change style events for framework compatibility.
+- `text_input`: reserved for a typed-text style implementation.
+- `paste_like`: reserved for paste-like input semantics.
+
+`clear` controls whether existing text is cleared first. `commit` may be `change`, `blur`, `enter`, or `none`. Sensitive fields such as password/token inputs should report redacted diagnostics and lengths rather than values.
 
 Use `value` exactly:
 
@@ -128,7 +149,19 @@ Use `value` exactly:
 
 Press a keyboard key, optionally targeting an element first.
 
-Arguments: `key` required, optional `selector`, optional `tabId`.
+Arguments: `key` required, optional `selector`, optional `tabId`, `strategy`, `modifiers`, `expectChange`, `observe`.
+
+Strategies:
+
+- `auto` default: prefer CDP keyboard input when safe, otherwise use DOM keyboard fallback with a warning.
+- `cdp_keyboard`: use Chrome debugger keyboard events where available.
+- `dom_keyboard`: dispatch synthetic keyboard events and report that they are untrusted.
+
+Press diagnostics may include key/code/modifier data, focused target before and after the action, `strategyUsed`, and `warnings`.
+
+### Action observation options
+
+`click`, `fill`, and `press` can request action-coupled observation with `expectChange` and `observe`. When enabled, Browser Control may capture a pre-action baseline and a post-action diff. The returned `actionObservation` summarizes visible text and optional network changes. A no-delta result is a warning for the agent to inspect with `snapshot` or `observe_diff` before repeating the action.
 
 ### `select_option`
 

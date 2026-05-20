@@ -33,9 +33,11 @@ The daemon listens on `http://127.0.0.1:10087` by default and the extension conn
 4. Navigate with `navigate` or attach to an existing tab with `find_tab`.
 5. Take a fresh `snapshot` before every element interaction.
 6. Use `@e` references from the latest snapshot for `click`, `fill`, `press`, `select_option`, and `set_checked`; fall back to stable CSS only when needed.
-7. Verify every state-changing action with `snapshot`, `wait_for`, or `scripts/screenshot.sh` when visual evidence matters.
-8. Stop and ask before sensitive, destructive, account-changing, purchase/payment, upload, submit/send/post/publish, credential, MFA, or permission-grant actions.
-9. Close task-specific tabs or sessions with `close_tab` / `close_session` when finished.
+7. Use default action strategies first (`click.strategy:"auto"`, `fill.strategy:"native_setter"`, `press.strategy:"auto"`). Inspect `warnings`, `hitTest`, and no-delta diagnostics before retrying with another strategy.
+8. Use `force:true` only after confirming that a covering overlay or hit-test mismatch is intentional and safe to bypass. Prefer fixing the target locator or closing the overlay.
+9. Verify important state-changing actions with `expectChange`, `observe_start` / `observe_diff`, `snapshot`, `wait_for`, or `scripts/screenshot.sh` when visual evidence matters.
+10. Stop and ask before sensitive, destructive, account-changing, purchase/payment, upload, submit/send/post/publish, credential, MFA, or permission-grant actions.
+11. Close task-specific tabs or sessions with `close_tab` / `close_session` when finished.
 
 ## Command API
 
@@ -44,6 +46,7 @@ Send typed command envelopes to `POST http://127.0.0.1:10087/command` or use the
 ```bash
 node scripts/browser-control.js command snapshot --session demo --args '{}'
 node scripts/browser-control.js command click --session demo --args '{"selector":"@e4"}'
+node scripts/browser-control.js command click --session demo --args '{"selector":"@e4","expectChange":true}'
 node scripts/browser-control.js command fill --session demo --args '{"selector":"@e5","value":"draft text"}'
 node scripts/browser-control.js command evaluate --session demo --args '{"code":"return { title: document.title }"}'
 ```
@@ -64,6 +67,8 @@ Envelope shape:
 Common commands: `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `screenshot`, `save_as_pdf`, `observe_start`, `observe_diff`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `list_tabs`, `close_tab`, and `close_session`.
 
 Load `references/api.md` for the full command and CLI reference.
+
+Action commands return diagnostics when available: `strategyUsed`, `target`, `hitTest`, `focusBefore`, `focusAfter`, `warnings`, and optional `actionObservation`. If a click reports no observable change, take a fresh `snapshot`, inspect whether another element covered the target, and retry only with a deliberate strategy choice. `element_click` is an explicit escape hatch that calls `el.click()` directly; it is not the default fallback because it can bypass pointer/mouse semantics.
 
 ## Common recipes
 

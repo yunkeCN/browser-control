@@ -22,11 +22,11 @@ async function handleExec(action, args) {
     case 'getSnapshot':
       return getAccessibilitySnapshot(args?.maxDepth);
     case 'click':
-      return performClick(args?.selector);
+      return performClick(args?.selector, args || {});
     case 'fill':
-      return performFill(args?.selector, args?.value);
+      return performFill(args?.selector, args?.value, args || {});
     case 'press':
-      return performPress(args?.key, args?.selector);
+      return performPress(args?.key, args?.selector, args || {});
     case 'selectOption':
     case 'select_option':
       return performSelectOption(args?.selector, args?.value);
@@ -258,75 +258,272 @@ function findElement(selector) {
   }
 }
 
-function performClick(selector) {
+function performClick(selector, options = {}) {
+  const strategy = options?.strategy || 'dom_pointer';
+  if (strategy === 'auto' || strategy === 'dom_pointer') {
+    return performDomPointerClick(selector, { ...options, strategyUsed: 'dom_pointer' });
+  }
+  if (strategy === 'element_click') {
+    return performElementClick(selector);
+  }
+  return { error: `Unsupported click strategy in content context: ${strategy}` };
+}
+
+function performDomPointerClick(selector, options = {}) {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
 
+  const warnings = [...(Array.isArray(options?.warnings) ? options.warnings : [])];
+  const focusBefore = describeElement(document.activeElement);
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 
   const rect = el.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-
-  // Dispatch pointer events
-  ['pointerover', 'pointerdown', 'pointerup'].forEach(eventType => {
-    el.dispatchEvent(new PointerEvent(eventType, {
-      bubbles: true, cancelable: true, view: window,
-      clientX: cx, clientY: cy, button: 0, pointerId: 1
-    }));
-  });
-
-  // Dispatch mouse events
-  ['mouseover', 'mousedown', 'mouseup', 'click'].forEach(eventType => {
-    el.dispatchEvent(new MouseEvent(eventType, {
-      bubbles: true, cancelable: true, view: window,
-      clientX: cx, clientY: cy, button: 0
-    }));
-  });
-
-  // Focus event
-  el.dispatchEvent(new FocusEvent('focus', { bubbles: true, cancelable: true }));
-
-  // Native click for links and form elements
-  if (typeof el.click === 'function') {
-    el.click();
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
+    return { error: `Element is not clickable because it has no visible box: ${selector}` };
   }
 
-  return { clicked: true, selector, tag: el.tagName.toLowerCase() };
+  const clientX = Math.round(rect.left + rect.width / 2);
+  const clientY = Math.round(rect.top + rect.height / 2);
+  const hit = document.elementFromPoint?.(clientX, clientY) || el;
+  const hitWithinTarget = hit === el || Boolean(el.contains?.(hit));
+  const force = options?.force === true;
+  const hitTest = {
+    clientX,
+    clientY,
+    hitWithinTarget,
+    hit: describeElement(hit),
+    coveredBy: hitWithinTarget ? null : describeElement(hit)
+  };
+
+  if (!hitWithinTarget && !force) {
+    return {
+      error: `Element is covered at click point: ${selector}`,
+      code: 'COVERED_TARGET',
+      recoverable: true,
+      selector,
+      strategyUsed: options?.strategyUsed || 'dom_pointer',
+      target: describeElement(el),
+      hitTest,
+      warnings: ['Target center is covered. Use a fresh snapshot, close the overlay, choose a visible child target, or retry with force:true only after confirming intent.']
+    };
+  }
+  if (!hitWithinTarget && force) {
+    warnings.push('force:true bypassed covered-element hit-test; dispatched events to the requested element.');
+  }
+
+  const dispatchTarget = hitWithinTarget ? hit : el;
+  const button = normalizeMouseButton(options?.button);
+  const clickCount = Math.max(1, Number(options?.clickCount || 1));
+  const modifierState = normalizeModifiers(options?.modifiers);
+  const base = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    view: window,
+    clientX,
+    clientY,
+    screenX: Math.round((window.screenX || 0) + clientX),
+    screenY: Math.round((window.screenY || 0) + clientY),
+    button,
+    buttons: button === 0 ? 1 : button === 1 ? 4 : button === 2 ? 2 : 1,
+    detail: clickCount,
+    ...modifierState
+  };
+  const pointerBase = {
+    ...base,
+    pointerId: 1,
+    pointerType: 'mouse',
+    isPrimary: true,
+    width: 1,
+    height: 1,
+    pressure: 0.5
+  };
+  const PointerCtor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
+
+  for (const [type, Ctor, init] of [
+    ['pointerover', PointerCtor, pointerBase],
+    ['pointerenter', PointerCtor, { ...pointerBase, bubbles: false }],
+    ['mouseover', MouseEvent, base],
+    ['mouseenter', MouseEvent, { ...base, bubbles: false }],
+    ['pointermove', PointerCtor, pointerBase],
+    ['mousemove', MouseEvent, base],
+    ['pointerdown', PointerCtor, pointerBase],
+    ['mousedown', MouseEvent, base]
+  ]) {
+    dispatchTarget.dispatchEvent(new Ctor(type, init));
+  }
+
+  if (typeof el.focus === 'function') {
+    el.focus({ preventScroll: true });
+  }
+
+  for (const [type, Ctor, init] of [
+    ['pointerup', PointerCtor, { ...pointerBase, buttons: 0, pressure: 0 }],
+    ['mouseup', MouseEvent, { ...base, buttons: 0 }],
+    ['click', MouseEvent, { ...base, buttons: 0 }]
+  ]) {
+    dispatchTarget.dispatchEvent(new Ctor(type, init));
+  }
+
+  return {
+    clicked: true,
+    selector,
+    strategyUsed: options?.strategyUsed || 'dom_pointer',
+    synthetic: true,
+    target: describeElement(el),
+    dispatchedTo: describeElement(dispatchTarget),
+    hitTest,
+    focusBefore,
+    focusAfter: describeElement(document.activeElement),
+    warnings
+  };
 }
 
-function performFill(selector, value) {
+function performElementClick(selector) {
+  const el = findElement(selector);
+  if (!el) return { error: `Element not found: ${selector}` };
+  if (typeof el.click !== 'function') return { error: `Element cannot be clicked directly: ${selector}` };
+  const focusBefore = describeElement(document.activeElement);
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  el.click();
+  return {
+    clicked: true,
+    selector,
+    strategyUsed: 'element_click',
+    synthetic: true,
+    target: describeElement(el),
+    focusBefore,
+    focusAfter: describeElement(document.activeElement),
+    warnings: ['element_click calls el.click() directly and may bypass pointer/mouse semantics and overlay hit-testing.']
+  };
+}
+
+function normalizeMouseButton(button) {
+  if (button === 'middle') return 1;
+  if (button === 'right') return 2;
+  return 0;
+}
+
+function normalizeModifiers(modifiers) {
+  const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
+  return {
+    altKey: list.some(m => /^alt$/i.test(m)),
+    ctrlKey: list.some(m => /^(ctrl|control)$/i.test(m)),
+    metaKey: list.some(m => /^(meta|cmd|command)$/i.test(m)),
+    shiftKey: list.some(m => /^shift$/i.test(m))
+  };
+}
+
+function describeElement(el) {
+  if (!el || !el.tagName) return null;
+  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  return {
+    tag: el.tagName.toLowerCase(),
+    id: el.id || null,
+    className: typeof el.className === 'string' ? el.className || null : null,
+    role: el.getAttribute?.('role') || null,
+    text: (el.textContent || '').trim().slice(0, 100),
+    rect: rect ? {
+      x: Math.round(rect.left),
+      y: Math.round(rect.top),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height)
+    } : null
+  };
+}
+
+function performFill(selector, value, options = {}) {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
 
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const focusBefore = describeElement(document.activeElement);
   el.focus();
 
   const tag = el.tagName.toLowerCase();
   const isContentEditable = el.isContentEditable ||
     el.getAttribute('contenteditable') === 'true';
+  const clear = options?.clear !== false;
+  const commit = options?.commit || 'change';
+  const beforeLength = String(el.value ?? el.textContent ?? '').length;
+  const sensitive = isSensitiveFillElement(el);
+
+  function summary(rawValue) {
+    return {
+      length: String(rawValue ?? '').length,
+      redacted: sensitive ? true : undefined,
+      value: sensitive ? undefined : String(rawValue ?? '').slice(0, 100)
+    };
+  }
+
+  function dispatchInput(inputType, data) {
+    const InputCtor = typeof InputEvent === 'function' ? InputEvent : Event;
+    try {
+      el.dispatchEvent(new InputCtor('beforeinput', { bubbles: true, cancelable: true, inputType, data }));
+      el.dispatchEvent(new InputCtor('input', { bubbles: true, cancelable: true, inputType, data }));
+    } catch {
+      el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+    }
+  }
+
+  function commitValue() {
+    if (commit === 'none') return;
+    if (commit === 'blur') {
+      el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+      el.blur?.();
+      return;
+    }
+    if (commit === 'enter') {
+      const init = { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true };
+      el.dispatchEvent(new KeyboardEvent('keydown', init));
+      el.dispatchEvent(new KeyboardEvent('keyup', init));
+      return;
+    }
+    el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+  }
+
+  function result(mode, rawValue) {
+    return {
+      filled: true,
+      mode,
+      strategyUsed: options?.strategy || 'native_setter',
+      selector,
+      target: describeElement(el),
+      clear,
+      commit,
+      focusBefore,
+      focusAfter: describeElement(document.activeElement),
+      before: { length: beforeLength },
+      after: summary(rawValue)
+    };
+  }
 
   if (isContentEditable) {
     // Rich text editor
     const selection = window.getSelection();
     const range = document.createRange();
-    range.selectNodeContents(el);
+    if (clear) {
+      range.selectNodeContents(el);
+    } else {
+      range.selectNodeContents(el);
+      range.collapse(false);
+    }
     selection.removeAllRanges();
     selection.addRange(range);
 
     if (document.execCommand) {
+      if (clear) document.execCommand('selectAll', false, null);
       document.execCommand('insertText', false, value);
     } else {
       // Modern approach
       const textNode = document.createTextNode(value);
-      el.textContent = '';
+      if (clear) el.textContent = '';
       el.appendChild(textNode);
     }
 
-    el.dispatchEvent(new InputEvent('input', {
-      bubbles: true, cancelable: true, inputType: 'insertText', data: value
-    }));
-    return { mode: 'contenteditable', selector };
+    dispatchInput('insertText', sensitive ? null : String(value));
+    commitValue();
+    return result('contenteditable', el.textContent || '');
   }
 
   if (tag === 'input' || tag === 'textarea') {
@@ -334,48 +531,70 @@ function performFill(selector, value) {
     const proto = tag === 'input' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
     const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value');
 
-    // Clear first, then set
+    const nextValue = clear ? value : `${el.value || ''}${value}`;
     if (nativeSetter?.set) {
-      nativeSetter.set.call(el, '');
-      nativeSetter.set.call(el, value);
+      if (clear) nativeSetter.set.call(el, '');
+      nativeSetter.set.call(el, nextValue);
     } else {
-      el.value = '';
-      el.value = value;
+      if (clear) el.value = '';
+      el.value = nextValue;
     }
 
-    el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-    return { mode: 'value', selector };
+    dispatchInput('insertText', sensitive ? null : String(value));
+    commitValue();
+    return result('value', el.value);
   }
 
   if (tag === 'select') {
     el.value = value;
-    el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-    return { mode: 'select', selector };
+    commitValue();
+    return result('select', el.value);
   }
 
   // Fallback
-  el.value = value;
-  el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-  return { mode: 'value', selector };
+  if (clear) el.value = '';
+  el.value = clear ? value : `${el.value || ''}${value}`;
+  dispatchInput('insertText', sensitive ? null : String(value));
+  commitValue();
+  return result('value', el.value);
 }
 
-function performPress(key, selector) {
+function isSensitiveFillElement(el) {
+  const haystack = [el.getAttribute?.('type'), el.getAttribute?.('name'), el.id, el.getAttribute?.('autocomplete'), el.getAttribute?.('aria-label'), el.getAttribute?.('placeholder')]
+    .filter(Boolean).join(' ').toLowerCase();
+  return /\b(password|passwd|token|secret|api[-_ ]?key|access[-_ ]?key|credential)\b/.test(haystack);
+}
+
+function performPress(key, selector, options = {}) {
   if (!key) return { error: 'key is required for press' };
   const target = selector ? findElement(selector) : document.activeElement || document.body;
   if (!target) return { error: selector ? `Element not found: ${selector}` : 'No focused element' };
+  const focusBefore = describeElement(document.activeElement);
   target.focus?.();
   const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
+  const modifiers = normalizeModifiers(options?.modifiers);
   for (const eventType of ['keydown', 'keypress', 'keyup']) {
     target.dispatchEvent(new KeyboardEvent(eventType, {
       key,
       code,
       bubbles: true,
-      cancelable: true
+      cancelable: true,
+      ...modifiers
     }));
   }
-  return { pressed: true, key, selector: selector || null, tag: target.tagName?.toLowerCase() || null };
+  return {
+    pressed: true,
+    key,
+    code,
+    selector: selector || null,
+    strategyUsed: options?.strategy || 'dom_keyboard',
+    synthetic: true,
+    modifiers,
+    target: describeElement(target),
+    focusBefore,
+    focusAfter: describeElement(document.activeElement),
+    warnings: Array.isArray(options?.warnings) ? options.warnings : []
+  };
 }
 
 function performSelectOption(selector, value) {

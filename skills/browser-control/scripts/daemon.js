@@ -486,6 +486,78 @@ async function handleObserveDiff(request) {
   };
 }
 
+function isObservableAction(command) {
+  return command === 'click' || command === 'fill' || command === 'press';
+}
+
+function actionObservationRequested(request) {
+  return isObservableAction(request.command) && (
+    request.args.expectChange === true ||
+    (request.args.observe && typeof request.args.observe === 'object')
+  );
+}
+
+function actionObserveArgs(request) {
+  return request.args.observe && typeof request.args.observe === 'object' ? request.args.observe : {};
+}
+
+async function delay(ms) {
+  if (!ms) return;
+  await new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function summarizeActionObservation(diffData, expectChange) {
+  const addedCount = diffData?.textDiff?.addedText?.length || 0;
+  const removedCount = diffData?.textDiff?.removedText?.length || 0;
+  const networkCount = diffData?.network?.requestCount || 0;
+  const warnings = [];
+  if (expectChange && addedCount === 0 && removedCount === 0 && networkCount === 0) {
+    warnings.push('expectChange was requested but no visible text or network delta was observed; inspect the latest snapshot before retrying.');
+  }
+  return {
+    baselineId: diffData?.baselineId || null,
+    summary: diffData?.summary || '',
+    textDiff: diffData?.textDiff || { addedText: [], removedText: [], truncated: false },
+    network: diffData?.network || null,
+    stale: Boolean(diffData?.stale),
+    urlChanged: Boolean(diffData?.urlChanged),
+    warnings
+  };
+}
+
+async function runActionWithObservation(request, mapped) {
+  const observeArgs = actionObserveArgs(request);
+  const baselineId = observeArgs.baselineId || `action_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const start = await handleObserveStart({
+    ...request,
+    args: {
+      tabId: request.args.tabId,
+      baselineId,
+      includeNetworkMarker: observeArgs.includeNetwork !== false
+    }
+  });
+
+  const result = await sendCommandToExtension(request.session, mapped.command, mapped.args, request.timeoutMs);
+  const waitMs = Number.isFinite(observeArgs.waitMs) ? Math.min(Math.max(0, observeArgs.waitMs), 5000) : 150;
+  await delay(waitMs);
+
+  const diff = await handleObserveDiff({
+    ...request,
+    args: {
+      ...observeArgs,
+      baselineId: start.data.baselineId,
+      tabId: start.data.tabId,
+      includeNetwork: observeArgs.includeNetwork !== false
+    }
+  });
+
+  const actionObservation = summarizeActionObservation(diff.data, request.args.expectChange === true);
+  const data = result && typeof result === 'object' && !Array.isArray(result)
+    ? { ...result, actionObservation }
+    : { result, actionObservation };
+  return { data, artifacts: diff.artifacts || [] };
+}
+
 async function handleCommand(req, res) {
   const startedAt = new Date().toISOString();
   let request;
@@ -521,8 +593,12 @@ async function handleCommand(req, res) {
         diagnostics: { extensionConnected, pendingRequests: pendingRequests.size }
       }));
     }
-    const result = await sendCommandToExtension(request.session, mapped.command, mapped.args, request.timeoutMs);
+    const observedAction = actionObservationRequested(request)
+      ? await runActionWithObservation(request, mapped)
+      : null;
+    const result = observedAction ? observedAction.data : await sendCommandToExtension(request.session, mapped.command, mapped.args, request.timeoutMs);
     const { data, artifacts } = extractArtifacts(request.command, result, artifactStore);
+    if (observedAction?.artifacts?.length) artifacts.push(...observedAction.artifacts);
     const tab = data && typeof data === 'object' ? (data.tab || data.tabId || null) : null;
     if (request.command === 'navigate' && tab !== null) cleanupSessionObservationBaselines(request.session, tab);
     if (request.command === 'close_session') cleanupSessionObservationBaselines(request.session);

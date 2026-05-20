@@ -427,15 +427,37 @@ async function handleClick(args, session) {
 
   const tabId = argTabId || getActiveTabId(session);
   if (!tabId) throw new Error('No active tab in session');
+  const strategy = args?.strategy || 'auto';
+
+  if (strategy === 'auto' || strategy === 'cdp_mouse') {
+    const cdpResult = await performCdpMouseClick(tabId, selector, args || {});
+    if (!cdpResult.error || strategy === 'cdp_mouse') return cdpResult;
+    args = {
+      ...args,
+      strategy: 'dom_pointer',
+      warnings: [
+        ...(args?.warnings || []),
+        `cdp_mouse unavailable in auto mode; fell back to dom_pointer: ${cdpResult.error}`
+      ]
+    };
+  }
 
   const results = await chrome.scripting.executeScript({
     target: { tabId },
     func: performClick,
-    args: [selector],
+    args: [selector, {
+      strategy: args?.strategy,
+      force: args?.force,
+      button: args?.button,
+      clickCount: args?.clickCount,
+      modifiers: args?.modifiers,
+      warnings: args?.warnings
+    }],
     world: 'MAIN'
   });
 
   const result = results[0]?.result;
+  if (result?.error && result?.recoverable) return result;
   if (result?.error) throw new Error(result.error);
   return result;
 }
@@ -451,7 +473,7 @@ async function handleFill(args, session) {
   const results = await chrome.scripting.executeScript({
     target: { tabId },
     func: performFill,
-    args: [selector, value],
+    args: [selector, value, args || {}],
     world: 'MAIN'
   });
 
@@ -463,94 +485,28 @@ async function handleFill(args, session) {
 async function handlePress(args, session) {
   const { key, selector } = args || {};
   if (!key) throw new Error('key is required for press');
-  const tabId = args?.tabId || getActiveTabId(session);
-  if (!tabId) throw new Error('No active tab in session');
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: performPress,
-    args: [key, selector || null],
-    world: 'MAIN'
-  });
-  const result = results[0]?.result;
-  if (result?.error) throw new Error(result.error);
-  return result;
-}
-
-async function handleSelectOption(args, session) {
-  const { selector, value } = args || {};
-  if (!selector) throw new Error('selector is required for select_option');
-  if (value === undefined) throw new Error('value is required for select_option');
-  const tabId = args?.tabId || getActiveTabId(session);
-  if (!tabId) throw new Error('No active tab in session');
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: performSelectOption,
-    args: [selector, value],
-    world: 'MAIN'
-  });
-  const result = results[0]?.result;
-  if (result?.error) throw new Error(result.error);
-  return result;
-}
-
-async function handleSetChecked(args, session) {
-  const { selector, checked } = args || {};
-  if (!selector) throw new Error('selector is required for set_checked');
-  if (typeof checked !== 'boolean') throw new Error('checked boolean is required for set_checked');
-  const tabId = args?.tabId || getActiveTabId(session);
-  if (!tabId) throw new Error('No active tab in session');
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: performSetChecked,
-    args: [selector, checked],
-    world: 'MAIN'
-  });
-  const result = results[0]?.result;
-  if (result?.error) throw new Error(result.error);
-  return result;
-}
-
-async function handleWaitFor(args, session) {
-  const tabId = args?.tabId || getActiveTabId(session);
-  if (!tabId) throw new Error('No active tab in session');
-  const timeoutMs = Math.min(Number(args?.timeoutMs || 5000), 30000);
-  const results = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: performWaitFor,
-    args: [args?.selector || null, args?.text || null, timeoutMs],
-    world: 'MAIN'
-  });
-  const result = results[0]?.result;
-  if (result?.error) throw new Error(result.error);
-  return result;
-}
-
-async function handleFindTab(args, session) {
-  const candidates = await chrome.tabs.query({});
-  const tabs = getSessionTabs(session);
-  const urlNeedle = args?.urlIncludes;
-  const titleNeedle = args?.titleIncludes;
-  const matches = candidates.filter(tab => {
-    if (urlNeedle && !(tab.url || '').includes(urlNeedle)) return false;
-    if (titleNeedle && !(tab.title || '').includes(titleNeedle)) return false;
-    if (args?.active !== undefined && tab.active !== args.active) return false;
-    return true;
-  }).map(tab => ({ id: tab.id, title: tab.title || '', url: tab.url || '', active: tab.active, windowId: tab.windowId }));
-  if (matches[0]?.id) await setActiveTab(session, matches[0].id);
-  return { session, tabs: matches, activeTabId: getActiveTabId(session), managedTabCount: tabs.size };
-}
-
-async function handlePress(args, session) {
-  const { key, selector } = args || {};
-  if (!key) throw new Error('key is required for press');
 
   const tabId = args?.tabId || getActiveTabId(session);
   if (!tabId) throw new Error('No active tab in session');
+  const strategy = args?.strategy || 'auto';
+
+  if (strategy === 'auto' || strategy === 'cdp_keyboard') {
+    const cdpResult = await performCdpKeyboardPress(tabId, key, args || {});
+    if (!cdpResult.error || strategy === 'cdp_keyboard') return cdpResult;
+    args = {
+      ...args,
+      strategy: 'dom_keyboard',
+      warnings: [
+        ...(args?.warnings || []),
+        `cdp_keyboard unavailable in auto mode; fell back to dom_keyboard: ${cdpResult.error}`
+      ]
+    };
+  }
 
   const results = await chrome.scripting.executeScript({
     target: { tabId },
     func: performPress,
-    args: [key, selector || null],
+    args: [key, selector || null, args || {}],
     world: 'MAIN'
   });
 
@@ -619,10 +575,13 @@ async function handleWaitFor(args, session) {
 async function handleFindTab(args, session) {
   const query = args || {};
   const tabs = await chrome.tabs.query({});
+  const urlNeedle = query.urlIncludes || query.urlContains;
+  const titleNeedle = query.titleIncludes || query.titleContains;
   const candidates = tabs.filter(tab => {
     if (query.tabId !== undefined && tab.id !== query.tabId) return false;
-    if (query.urlContains && !(tab.url || '').includes(query.urlContains)) return false;
-    if (query.titleContains && !(tab.title || '').includes(query.titleContains)) return false;
+    if (urlNeedle && !(tab.url || '').includes(urlNeedle)) return false;
+    if (titleNeedle && !(tab.title || '').includes(titleNeedle)) return false;
+    if (query.active !== undefined && tab.active !== query.active) return false;
     return true;
   }).map(tab => ({ id: tab.id, title: tab.title, url: tab.url, active: tab.active, windowId: tab.windowId }));
 
@@ -1001,6 +960,188 @@ async function stopNetworkCapture(session) {
   }
 
   return { status: 'stopped', session };
+}
+
+function findNetworkDebuggerCapture(tabId) {
+  for (const [session, capture] of networkCaptures) {
+    if (capture?.debuggerAttachedTabId === tabId) return { session, capture };
+  }
+  return null;
+}
+
+async function acquireActionDebugger(tabId) {
+  if (!chrome.debugger?.sendCommand) {
+    return { error: 'chrome.debugger API is unavailable', recoverable: true };
+  }
+
+  const networkOwner = findNetworkDebuggerCapture(tabId);
+  if (networkOwner) {
+    return {
+      debuggee: { tabId },
+      temporary: false,
+      owner: 'network_capture',
+      warnings: [`Reusing debugger session owned by network capture for session ${networkOwner.session}; Browser Control will not detach it after the action.`]
+    };
+  }
+
+  try {
+    await chrome.debugger.attach({ tabId }, '1.3');
+    return { debuggee: { tabId }, temporary: true, owner: 'action', warnings: [] };
+  } catch (err) {
+    return {
+      error: `chrome.debugger attach failed: ${err?.message || String(err)}`,
+      recoverable: true,
+      warnings: ['Another debugger client may already be attached, or debugger permission may be unavailable.']
+    };
+  }
+}
+
+async function releaseActionDebugger(lease) {
+  if (!lease?.temporary || !lease.debuggee) return null;
+  try {
+    await chrome.debugger.detach(lease.debuggee);
+    return null;
+  } catch (err) {
+    return `Failed to detach temporary debugger session: ${err?.message || String(err)}`;
+  }
+}
+
+async function performCdpMouseClick(tabId, selector, options = {}) {
+  const geometryResults = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: resolveClickTargetForCdp,
+    args: [selector, options || {}],
+    world: 'MAIN'
+  });
+  const geometry = geometryResults[0]?.result;
+  if (geometry?.error) return geometry;
+
+  const lease = await acquireActionDebugger(tabId);
+  if (lease.error) {
+    return {
+      clicked: false,
+      selector,
+      strategyUsed: 'cdp_mouse',
+      error: lease.error,
+      recoverable: true,
+      warnings: lease.warnings || []
+    };
+  }
+
+  const warnings = [...(lease.warnings || [])];
+  const button = options?.button === 'right' ? 'right' : options?.button === 'middle' ? 'middle' : 'left';
+  const clickCount = Math.max(1, Number(options?.clickCount || 1));
+  const modifiers = cdpModifierMask(options?.modifiers);
+
+  try {
+    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: geometry.hitTest.clientX,
+      y: geometry.hitTest.clientY,
+      button: 'none',
+      modifiers
+    });
+    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: geometry.hitTest.clientX,
+      y: geometry.hitTest.clientY,
+      button,
+      clickCount,
+      modifiers
+    });
+    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: geometry.hitTest.clientX,
+      y: geometry.hitTest.clientY,
+      button,
+      clickCount,
+      modifiers
+    });
+  } catch (err) {
+    return {
+      clicked: false,
+      selector,
+      strategyUsed: 'cdp_mouse',
+      error: `CDP mouse dispatch failed: ${err?.message || String(err)}`,
+      recoverable: true,
+      target: geometry.target,
+      hitTest: geometry.hitTest,
+      warnings
+    };
+  } finally {
+    const detachWarning = await releaseActionDebugger(lease);
+    if (detachWarning) warnings.push(detachWarning);
+  }
+
+  return {
+    clicked: true,
+    selector,
+    strategyUsed: 'cdp_mouse',
+    synthetic: false,
+    target: geometry.target,
+    hitTest: geometry.hitTest,
+    warnings
+  };
+}
+
+async function performCdpKeyboardPress(tabId, key, options = {}) {
+  const lease = await acquireActionDebugger(tabId);
+  if (lease.error) {
+    return {
+      pressed: false,
+      key,
+      strategyUsed: 'cdp_keyboard',
+      error: lease.error,
+      recoverable: true,
+      warnings: lease.warnings || []
+    };
+  }
+
+  const warnings = [...(lease.warnings || [])];
+  const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
+  const modifiers = cdpModifierMask(options?.modifiers);
+  try {
+    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key,
+      code,
+      windowsVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
+      nativeVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
+      modifiers
+    });
+    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key,
+      code,
+      windowsVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
+      nativeVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
+      modifiers
+    });
+  } catch (err) {
+    return {
+      pressed: false,
+      key,
+      strategyUsed: 'cdp_keyboard',
+      error: `CDP keyboard dispatch failed: ${err?.message || String(err)}`,
+      recoverable: true,
+      warnings
+    };
+  } finally {
+    const detachWarning = await releaseActionDebugger(lease);
+    if (detachWarning) warnings.push(detachWarning);
+  }
+
+  return { pressed: true, key, code, strategyUsed: 'cdp_keyboard', synthetic: false, warnings };
+}
+
+function cdpModifierMask(modifiers) {
+  const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
+  let mask = 0;
+  if (list.some(m => /^alt$/i.test(m))) mask += 1;
+  if (list.some(m => /^(ctrl|control)$/i.test(m))) mask += 2;
+  if (list.some(m => /^(meta|cmd|command)$/i.test(m))) mask += 4;
+  if (list.some(m => /^shift$/i.test(m))) mask += 8;
+  return mask;
 }
 
 function extractRequestBody(details) {
@@ -1637,45 +1778,286 @@ function captureViewportTextObservation(options = {}) {
   };
 }
 
-function performClick(selector) {
-  // Support @e references and CSS selectors
-  const el = findElement(selector);
-  if (!el) return { error: `Element not found: ${selector}` };
-
-  // Scroll into view
-  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-
-  // Simulate a full click sequence
-  const rect = el.getBoundingClientRect();
-  const x = rect.x + rect.width / 2;
-  const y = rect.y + rect.height / 2;
-
-  const events = ['mouseover', 'mousedown', 'mouseup', 'click'];
-  for (const eventType of events) {
-    el.dispatchEvent(new MouseEvent(eventType, {
-      bubbles: true, cancelable: true, view: window,
-      clientX: x, clientY: y, button: 0
-    }));
+function performClick(selector, options = {}) {
+  function localFindElement(sel) {
+    if (!sel) return null;
+    try {
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
+      return document.querySelector(sel);
+    } catch {
+      return null;
+    }
   }
 
-  // Also try native click for form elements
-  if (el.click) el.click();
+  function localDescribeElement(el) {
+    if (!el || !el.tagName) return null;
+    const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    return {
+      tag: el.tagName.toLowerCase(),
+      id: el.id || null,
+      className: typeof el.className === 'string' ? el.className || null : null,
+      role: el.getAttribute?.('role') || null,
+      text: (el.textContent || '').trim().slice(0, 100),
+      rect: rect ? { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) } : null
+    };
+  }
+
+  function localMouseButton(button) {
+    if (button === 'middle') return 1;
+    if (button === 'right') return 2;
+    return 0;
+  }
+
+  function localModifiers(modifiers) {
+    const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
+    return {
+      altKey: list.some(m => /^alt$/i.test(m)),
+      ctrlKey: list.some(m => /^(ctrl|control)$/i.test(m)),
+      metaKey: list.some(m => /^(meta|cmd|command)$/i.test(m)),
+      shiftKey: list.some(m => /^shift$/i.test(m))
+    };
+  }
+
+  function localElementClick() {
+    const el = localFindElement(selector);
+    if (!el) return { error: `Element not found: ${selector}` };
+    if (typeof el.click !== 'function') return { error: `Element cannot be clicked directly: ${selector}` };
+    const focusBefore = localDescribeElement(document.activeElement);
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    el.click();
+    return {
+      clicked: true,
+      selector,
+      strategyUsed: 'element_click',
+      synthetic: true,
+      target: localDescribeElement(el),
+      focusBefore,
+      focusAfter: localDescribeElement(document.activeElement),
+      warnings: ['element_click calls el.click() directly and may bypass pointer/mouse semantics and overlay hit-testing.']
+    };
+  }
+
+  function localDomPointerClick() {
+    const el = localFindElement(selector);
+    if (!el) return { error: `Element not found: ${selector}` };
+    const warnings = [...(Array.isArray(options?.warnings) ? options.warnings : [])];
+    const focusBefore = localDescribeElement(document.activeElement);
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    const rect = el.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return { error: `Element is not clickable because it has no visible box: ${selector}` };
+    const clientX = Math.round(rect.left + rect.width / 2);
+    const clientY = Math.round(rect.top + rect.height / 2);
+    const hit = document.elementFromPoint?.(clientX, clientY) || el;
+    const hitWithinTarget = hit === el || Boolean(el.contains?.(hit));
+    const hitTest = { clientX, clientY, hitWithinTarget, hit: localDescribeElement(hit), coveredBy: hitWithinTarget ? null : localDescribeElement(hit) };
+    if (!hitWithinTarget && options?.force !== true) {
+      return {
+        error: `Element is covered at click point: ${selector}`,
+        code: 'COVERED_TARGET',
+        recoverable: true,
+        selector,
+        strategyUsed: options?.strategyUsed || 'dom_pointer',
+        target: localDescribeElement(el),
+        hitTest,
+        warnings: ['Target center is covered. Use a fresh snapshot, close the overlay, choose a visible child target, or retry with force:true only after confirming intent.']
+      };
+    }
+    if (!hitWithinTarget) warnings.push('force:true bypassed covered-element hit-test; dispatched events to the requested element.');
+    const dispatchTarget = hitWithinTarget ? hit : el;
+    const button = localMouseButton(options?.button);
+    const clickCount = Math.max(1, Number(options?.clickCount || 1));
+    const base = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: window,
+      clientX,
+      clientY,
+      screenX: Math.round((window.screenX || 0) + clientX),
+      screenY: Math.round((window.screenY || 0) + clientY),
+      button,
+      buttons: button === 0 ? 1 : button === 1 ? 4 : button === 2 ? 2 : 1,
+      detail: clickCount,
+      ...localModifiers(options?.modifiers)
+    };
+    const pointerBase = { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1, pressure: 0.5 };
+    const PointerCtor = typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
+    for (const [type, Ctor, init] of [
+      ['pointerover', PointerCtor, pointerBase],
+      ['pointerenter', PointerCtor, { ...pointerBase, bubbles: false }],
+      ['mouseover', MouseEvent, base],
+      ['mouseenter', MouseEvent, { ...base, bubbles: false }],
+      ['pointermove', PointerCtor, pointerBase],
+      ['mousemove', MouseEvent, base],
+      ['pointerdown', PointerCtor, pointerBase],
+      ['mousedown', MouseEvent, base],
+      ['pointerup', PointerCtor, { ...pointerBase, buttons: 0, pressure: 0 }],
+      ['mouseup', MouseEvent, { ...base, buttons: 0 }],
+      ['click', MouseEvent, { ...base, buttons: 0 }]
+    ]) {
+      if (type === 'pointerup' && typeof el.focus === 'function') el.focus({ preventScroll: true });
+      dispatchTarget.dispatchEvent(new Ctor(type, init));
+    }
+    return {
+      clicked: true,
+      selector,
+      strategyUsed: options?.strategyUsed || 'dom_pointer',
+      synthetic: true,
+      target: localDescribeElement(el),
+      dispatchedTo: localDescribeElement(dispatchTarget),
+      hitTest,
+      focusBefore,
+      focusAfter: localDescribeElement(document.activeElement),
+      warnings
+    };
+  }
+
+  const strategy = options?.strategy || 'dom_pointer';
+  if (strategy === 'auto' || strategy === 'dom_pointer') {
+    return localDomPointerClick();
+  }
+  if (strategy === 'element_click') {
+    return localElementClick();
+  }
+  return { error: `Unsupported click strategy in page context: ${strategy}` };
+}
+
+function resolveClickTargetForCdp(selector, options = {}) {
+  function localFindElement(sel) {
+    if (!sel) return null;
+    try {
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
+      return document.querySelector(sel);
+    } catch {
+      return null;
+    }
+  }
+
+  function localDescribeElement(el) {
+    if (!el || !el.tagName) return null;
+    const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+    return {
+      tag: el.tagName.toLowerCase(),
+      id: el.id || null,
+      className: typeof el.className === 'string' ? el.className || null : null,
+      role: el.getAttribute?.('role') || null,
+      text: (el.textContent || '').trim().slice(0, 100),
+      rect: rect ? {
+        x: Math.round(rect.left),
+        y: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      } : null
+    };
+  }
+
+  const el = localFindElement(selector);
+  if (!el) return { error: `Element not found: ${selector}`, recoverable: true, strategyUsed: 'cdp_mouse' };
+
+  el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  const rect = el.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
+    return { error: `Element is not clickable because it has no visible box: ${selector}`, recoverable: true, strategyUsed: 'cdp_mouse' };
+  }
+
+  const clientX = Math.round(rect.left + rect.width / 2);
+  const clientY = Math.round(rect.top + rect.height / 2);
+  const hit = document.elementFromPoint?.(clientX, clientY) || el;
+  const hitWithinTarget = hit === el || Boolean(el.contains?.(hit));
+  const hitTest = {
+    clientX,
+    clientY,
+    hitWithinTarget,
+    hit: localDescribeElement(hit),
+    coveredBy: hitWithinTarget ? null : localDescribeElement(hit)
+  };
+  if (!hitWithinTarget && options?.force !== true) {
+    return {
+      error: `Element is covered at click point: ${selector}`,
+      code: 'COVERED_TARGET',
+      recoverable: true,
+      selector,
+      strategyUsed: 'cdp_mouse',
+      target: localDescribeElement(el),
+      hitTest,
+      warnings: ['Target center is covered. Use force:true only after confirming the overlay should be bypassed.']
+    };
+  }
 
   return {
-    clicked: true,
     selector,
-    tag: el.tagName.toLowerCase(),
-    id: el.id || null,
-    text: (el.textContent || '').trim().substring(0, 100)
+    strategyUsed: 'cdp_mouse',
+    target: localDescribeElement(el),
+    hitTest,
+    warnings: hitWithinTarget ? [] : ['force:true bypassed covered-element hit-test for cdp_mouse.']
   };
 }
 
-function performFill(selector, value) {
-  const el = findElement(selector);
+function performFill(selector, value, options = {}) {
+  function localFindElement(sel) {
+    if (!sel) return null;
+    try {
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
+      return document.querySelector(sel);
+    } catch {
+      return null;
+    }
+  }
+  function localDescribeElement(el) {
+    if (!el || !el.tagName) return null;
+    return {
+      tag: el.tagName.toLowerCase(),
+      id: el.id || null,
+      name: el.getAttribute?.('name') || null,
+      type: el.getAttribute?.('type') || null
+    };
+  }
+  function isSensitiveElement(el) {
+    const haystack = [el.getAttribute?.('type'), el.getAttribute?.('name'), el.id, el.getAttribute?.('autocomplete'), el.getAttribute?.('aria-label'), el.getAttribute?.('placeholder')]
+      .filter(Boolean).join(' ').toLowerCase();
+    return /\b(password|passwd|token|secret|api[-_ ]?key|access[-_ ]?key|credential)\b/.test(haystack);
+  }
+  function valueSummary(el, rawValue) {
+    return {
+      length: String(rawValue ?? '').length,
+      redacted: isSensitiveElement(el) ? true : undefined,
+      value: isSensitiveElement(el) ? undefined : String(rawValue ?? '').slice(0, 100)
+    };
+  }
+  function dispatchInput(el, inputType, data) {
+    const InputCtor = typeof InputEvent === 'function' ? InputEvent : Event;
+    try {
+      el.dispatchEvent(new InputCtor('beforeinput', { bubbles: true, cancelable: true, inputType, data }));
+      el.dispatchEvent(new InputCtor('input', { bubbles: true, cancelable: true, inputType, data }));
+    } catch {
+      el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
+    }
+  }
+  function commitFill(el, commit) {
+    if (commit === 'none') return;
+    if (commit === 'blur') {
+      el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+      el.blur?.();
+      return;
+    }
+    if (commit === 'enter') {
+      const init = { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true };
+      el.dispatchEvent(new KeyboardEvent('keydown', init));
+      el.dispatchEvent(new KeyboardEvent('keyup', init));
+      return;
+    }
+    el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
+  }
+
+  const el = localFindElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
 
   const tag = el.tagName.toLowerCase();
   const isContentEditable = el.isContentEditable || el.getAttribute('contenteditable') === 'true';
+  const clear = options?.clear !== false;
+  const commit = options?.commit || 'change';
+  const focusBefore = localDescribeElement(document.activeElement);
+  const beforeLength = String(el.value ?? el.textContent ?? '').length;
 
   // Scroll into view and focus
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
@@ -1683,16 +2065,26 @@ function performFill(selector, value) {
 
   if (isContentEditable) {
     // For rich text editors (ProseMirror, TipTap, Lexical, etc.)
-    el.select?.();
+    const selection = window.getSelection?.();
+    if (selection && document.createRange) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (!clear) range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } else if (clear) {
+      el.select?.();
+    }
     // Clear existing content then insert
     if (document.execCommand) {
-      document.execCommand('selectAll', false, null);
+      if (clear) document.execCommand('selectAll', false, null);
       document.execCommand('insertText', false, value);
     } else {
-      el.textContent = value;
+      el.textContent = clear ? value : `${el.textContent || ''}${value}`;
     }
-    el.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true }));
-    return { mode: 'contenteditable', selector };
+    dispatchInput(el, 'insertText', isSensitiveElement(el) ? null : String(value));
+    commitFill(el, commit);
+    return { filled: true, mode: 'contenteditable', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.textContent || '') };
   }
 
   if (tag === 'input' || tag === 'textarea') {
@@ -1703,49 +2095,90 @@ function performFill(selector, value) {
       HTMLTextAreaElement.prototype, 'value'
     )?.set;
 
+    const nextValue = clear ? value : `${el.value || ''}${value}`;
     if (nativeSetter) {
-      nativeSetter.call(el, value);
+      if (clear) nativeSetter.call(el, '');
+      nativeSetter.call(el, nextValue);
     } else {
-      el.value = value;
+      if (clear) el.value = '';
+      el.value = nextValue;
     }
 
-    el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-    return { mode: 'value', selector };
+    dispatchInput(el, 'insertText', isSensitiveElement(el) ? null : String(value));
+    commitFill(el, commit);
+    return { filled: true, mode: 'value', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value) };
   }
 
   // For select elements
   if (tag === 'select') {
     el.value = value;
-    el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-    return { mode: 'select', selector };
+    commitFill(el, commit);
+    return { filled: true, mode: 'select', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value) };
   }
 
   // Fallback for other elements
   if (el.value !== undefined) {
-    el.value = value;
-    el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
-    return { mode: 'value', selector };
+    if (clear) el.value = '';
+    el.value = clear ? value : `${el.value || ''}${value}`;
+    dispatchInput(el, 'insertText', isSensitiveElement(el) ? null : String(value));
+    commitFill(el, commit);
+    return { filled: true, mode: 'value', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value) };
   }
 
   return { error: `Cannot fill element type: ${tag}` };
 }
 
-function performPress(key, selector) {
-  const target = selector ? findElement(selector) : document.activeElement || document.body;
+function performPress(key, selector, options = {}) {
+  function localFindElement(sel) {
+    if (!sel) return null;
+    try {
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
+      return document.querySelector(sel);
+    } catch {
+      return null;
+    }
+  }
+  function localDescribeElement(el) {
+    if (!el || !el.tagName) return null;
+    return { tag: el.tagName.toLowerCase(), id: el.id || null, role: el.getAttribute?.('role') || null };
+  }
+  function localModifiers(modifiers) {
+    const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
+    return {
+      altKey: list.some(m => /^alt$/i.test(m)),
+      ctrlKey: list.some(m => /^(ctrl|control)$/i.test(m)),
+      metaKey: list.some(m => /^(meta|cmd|command)$/i.test(m)),
+      shiftKey: list.some(m => /^shift$/i.test(m))
+    };
+  }
+  const target = selector ? localFindElement(selector) : document.activeElement || document.body;
   if (!target) return { error: selector ? `Element not found: ${selector}` : 'No focused element' };
+  const focusBefore = localDescribeElement(document.activeElement);
   target.focus?.();
   const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
+  const modifiers = localModifiers(options?.modifiers);
   for (const eventType of ['keydown', 'keypress', 'keyup']) {
     target.dispatchEvent(new KeyboardEvent(eventType, {
       key,
       code,
       bubbles: true,
-      cancelable: true
+      cancelable: true,
+      ...modifiers
     }));
   }
-  return { pressed: true, key, selector: selector || null, tag: target.tagName?.toLowerCase() || null };
+  return {
+    pressed: true,
+    key,
+    code,
+    selector: selector || null,
+    strategyUsed: options?.strategy || 'dom_keyboard',
+    synthetic: true,
+    modifiers,
+    target: localDescribeElement(target),
+    focusBefore,
+    focusAfter: localDescribeElement(document.activeElement),
+    warnings: Array.isArray(options?.warnings) ? options.warnings : []
+  };
 }
 
 function performSelectOption(selector, value) {

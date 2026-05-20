@@ -29,6 +29,39 @@ test('protocol validates all supported command envelopes', () => {
   }
 });
 
+test('protocol keeps action strategy diagnostics args backward compatible', () => {
+  const click = validateRequest(normalizeRequest({
+    command: 'click',
+    args: {
+      selector: '@e1',
+      strategy: 'dom_pointer',
+      force: false,
+      button: 'left',
+      clickCount: 1,
+      modifiers: ['Shift'],
+      expectChange: true,
+      observe: { includeNetwork: true }
+    }
+  }));
+  assert.equal(click.args.strategy, 'dom_pointer');
+  assert.equal(click.args.expectChange, true);
+  assert.deepEqual(COMMANDS.click.strategies, ['auto', 'cdp_mouse', 'dom_pointer', 'element_click']);
+
+  const fill = validateRequest(normalizeRequest({
+    command: 'fill',
+    args: { selector: '@e2', value: 'draft', strategy: 'native_setter', clear: true, commit: 'change', expectChange: false }
+  }));
+  assert.equal(fill.args.strategy, 'native_setter');
+  assert.equal(fill.args.commit, 'change');
+
+  const press = validateRequest(normalizeRequest({
+    command: 'press',
+    args: { key: 'Enter', strategy: 'dom_keyboard', modifiers: ['Control'], expectChange: true }
+  }));
+  assert.equal(press.args.strategy, 'dom_keyboard');
+  assert.deepEqual(COMMANDS.press.strategies, ['auto', 'cdp_keyboard', 'dom_keyboard']);
+});
+
 test('protocol rejects invalid commands and missing required args with stable error codes', () => {
   assert.throws(() => validateRequest(normalizeRequest({ command: 'bogus' })), err => err instanceof ProtocolError && err.code === 'UNKNOWN_COMMAND');
   assert.throws(() => validateRequest(normalizeRequest({ command: 'navigate', args: {} })), err => err instanceof ProtocolError && err.code === 'VALIDATION_ERROR');

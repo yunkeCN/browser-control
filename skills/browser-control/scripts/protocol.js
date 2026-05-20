@@ -6,9 +6,21 @@ const COMMANDS = {
   navigate: { required: ['url'] },
   find_tab: { required: [] },
   snapshot: { required: [] },
-  click: { required: ['selector'] },
-  fill: { required: ['selector', 'value'] },
-  press: { required: ['key'] },
+  click: {
+    required: ['selector'],
+    optional: ['tabId', 'strategy', 'force', 'button', 'clickCount', 'modifiers', 'expectChange', 'observe'],
+    strategies: ['auto', 'cdp_mouse', 'dom_pointer', 'element_click']
+  },
+  fill: {
+    required: ['selector', 'value'],
+    optional: ['tabId', 'strategy', 'clear', 'commit', 'expectChange', 'observe'],
+    strategies: ['native_setter', 'text_input', 'paste_like']
+  },
+  press: {
+    required: ['key'],
+    optional: ['tabId', 'selector', 'strategy', 'modifiers', 'expectChange', 'observe'],
+    strategies: ['auto', 'cdp_keyboard', 'dom_keyboard']
+  },
   select_option: { required: ['selector', 'value'] },
   set_checked: { required: ['selector', 'checked'] },
   wait_for: { required: [] },
