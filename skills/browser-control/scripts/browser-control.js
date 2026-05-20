@@ -10,10 +10,13 @@ const http = require('node:http');
 const LOG_DIR = path.join(os.homedir(), '.browser-control');
 const PID_FILE = path.join(LOG_DIR, 'daemon.pid');
 const LOG_FILE = path.join(LOG_DIR, 'daemon.log');
+const LOCK_FILE = path.join(LOG_DIR, 'daemon.lock');
 const DAEMON_SCRIPT = path.join(__dirname, 'daemon.js');
 const HOST = process.env.BROWSER_CONTROL_HOST || '127.0.0.1';
 const PORT = Number(process.env.BROWSER_CONTROL_PORT || 10087);
-const EXTENSION_DIR = path.resolve(__dirname, '..', 'dist', 'extension');
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const EXTENSION_SOURCE_DIR = path.join(REPO_ROOT, 'extension');
+const EXTENSION_DIR = path.join(REPO_ROOT, 'dist', 'extension');
 
 function wantsJson(args) { return args.includes('--json'); }
 function printJson(data) { console.log(JSON.stringify(data, null, 2)); }
@@ -44,19 +47,120 @@ async function statusData() {
     return { ok: false, reachable: false, host: HOST, port: PORT, pidFile: pid, pidRunning, error: err.message, running: pidRunning };
   }
 }
-async function startDaemon(json = false) {
-  const pid = readPid();
-  if (pid && isProcessRunning(pid)) { if (json) printJson({ ok: true, alreadyRunning: true, pid }); else console.log(`Daemon is already running (PID: ${pid})`); return true; }
-  try { fs.unlinkSync(PID_FILE); } catch {}
-  fs.mkdirSync(LOG_DIR, { recursive: true });
-  if (!json) console.log('Starting Browser Control Daemon...');
-  const daemon = spawn(process.execPath, [DAEMON_SCRIPT], { detached: true, stdio: ['ignore', 'ignore', 'ignore'], env: { ...process.env } });
-  daemon.unref();
-  for (let attempts = 0; attempts < 30; attempts++) {
-    try { await httpRequest('/health', 1000); if (json) printJson({ ok: true, pid: readPid() }); return true; } catch { await new Promise(r => setTimeout(r, 500)); }
+function isBrowserControlResponse(data) {
+  return Boolean(data && data.running === true && data.port && (data.version || Array.isArray(data.sessions) || data.artifactDir));
+}
+async function probeDaemon(timeout = 1000) {
+  try {
+    const status = await httpRequest('/status', timeout);
+    if (status.status === 200 && isBrowserControlResponse(status.data)) return { reachable: true, browserControl: true, data: status.data };
+    return { reachable: true, browserControl: false, data: status.data, status: status.status };
+  } catch (statusError) {
+    try {
+      const health = await httpRequest('/health', timeout);
+      if (health.status === 200 && isBrowserControlResponse(health.data)) return { reachable: true, browserControl: true, data: health.data };
+      return { reachable: true, browserControl: false, data: health.data, status: health.status };
+    } catch {
+      return { reachable: false, browserControl: false, error: statusError.message };
+    }
   }
-  if (json) printJson({ ok: false, error: 'Daemon failed to start within 15 seconds' }); else console.error('Daemon failed to start within 15 seconds');
-  return false;
+}
+function readLock() {
+  try { return JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); } catch { return null; }
+}
+function acquireStartLock() {
+  fs.mkdirSync(LOG_DIR, { recursive: true });
+  try {
+    const fd = fs.openSync(LOCK_FILE, 'wx');
+    fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, createdAt: new Date().toISOString() }));
+    return fd;
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    const lock = readLock();
+    const ageMs = lock?.createdAt ? Date.now() - Date.parse(lock.createdAt) : Infinity;
+    if (!lock?.pid || (!isProcessRunning(lock.pid) && ageMs > 30000) || ageMs > 120000) {
+      try { fs.unlinkSync(LOCK_FILE); } catch {}
+      return acquireStartLock();
+    }
+    return null;
+  }
+}
+function releaseStartLock(fd) {
+  if (fd !== null && fd !== undefined) { try { fs.closeSync(fd); } catch {} }
+  try { fs.unlinkSync(LOCK_FILE); } catch {}
+}
+function startResultFromProbe(probe, extra = {}) {
+  const data = probe.data || {};
+  return { ok: true, alreadyRunning: true, pid: data.pid || readPid() || undefined, port: data.port || PORT, ...extra };
+}
+async function startDaemon(json = false) {
+  fs.mkdirSync(LOG_DIR, { recursive: true });
+  const initialProbe = await probeDaemon(800);
+  if (initialProbe.reachable) {
+    if (initialProbe.browserControl) {
+      const result = startResultFromProbe(initialProbe);
+      if (json) printJson(result); else console.log(`Daemon is already running on ${HOST}:${PORT}${result.pid ? ` (PID: ${result.pid})` : ''}`);
+      return true;
+    }
+    const result = { ok: false, code: 'PORT_IN_USE_BY_OTHER', port: PORT, message: `Port ${PORT} is reachable but is not Browser Control` };
+    if (json) printJson(result); else console.error(result.message);
+    return false;
+  }
+
+  const pid = readPid();
+  if (pid && !isProcessRunning(pid)) { try { fs.unlinkSync(PID_FILE); } catch {} }
+
+  const lockFd = acquireStartLock();
+  if (lockFd === null) {
+    for (let attempts = 0; attempts < 30; attempts++) {
+      const probe = await probeDaemon(1000);
+      if (probe.reachable && probe.browserControl) {
+        const result = startResultFromProbe(probe, { startedByAnotherProcess: true });
+        if (json) printJson(result); else console.log(`Daemon was started by another process on ${HOST}:${PORT}`);
+        return true;
+      }
+      await new Promise(r => setTimeout(r, 500));
+    }
+    const result = { ok: false, code: 'START_LOCK_TIMEOUT', port: PORT, message: 'Another start command held the daemon lock but no daemon became healthy' };
+    if (json) printJson(result); else console.error(result.message);
+    return false;
+  }
+
+  try {
+    const afterLockProbe = await probeDaemon(800);
+    if (afterLockProbe.reachable) {
+      if (afterLockProbe.browserControl) {
+        const result = startResultFromProbe(afterLockProbe);
+        if (json) printJson(result); else console.log(`Daemon is already running on ${HOST}:${PORT}`);
+        return true;
+      }
+      const result = { ok: false, code: 'PORT_IN_USE_BY_OTHER', port: PORT, message: `Port ${PORT} is reachable but is not Browser Control` };
+      if (json) printJson(result); else console.error(result.message);
+      return false;
+    }
+    if (!json) console.log('Starting Browser Control Daemon...');
+    const daemon = spawn(process.execPath, [DAEMON_SCRIPT], { detached: true, stdio: ['ignore', 'ignore', 'ignore'], env: { ...process.env } });
+    daemon.unref();
+    for (let attempts = 0; attempts < 30; attempts++) {
+      const probe = await probeDaemon(1000);
+      if (probe.reachable && probe.browserControl) {
+        const result = { ok: true, started: true, pid: readPid() || probe.data.pid || daemon.pid, port: probe.data.port || PORT };
+        if (json) printJson(result);
+        return true;
+      }
+      if (probe.reachable && !probe.browserControl) {
+        const result = { ok: false, code: 'PORT_IN_USE_BY_OTHER', port: PORT, message: `Port ${PORT} became occupied by another service` };
+        if (json) printJson(result); else console.error(result.message);
+        return false;
+      }
+      await new Promise(r => setTimeout(r, 500));
+    }
+    const result = { ok: false, code: 'START_TIMEOUT', port: PORT, message: 'Daemon failed to start within 15 seconds' };
+    if (json) printJson(result); else console.error(result.message);
+    return false;
+  } finally {
+    releaseStartLock(lockFd);
+  }
 }
 async function stopDaemon(json = false) {
   const pid = readPid();
@@ -113,7 +217,7 @@ function findChrome() {
 async function diagnose(kind, json = false) {
   const daemon = await statusData();
   const chromePath = findChrome();
-  const extensionSource = fs.existsSync(path.resolve(__dirname, '..', 'extension', 'manifest.json')) ? path.resolve(__dirname, '..', 'extension') : null;
+  const extensionSource = fs.existsSync(path.join(EXTENSION_SOURCE_DIR, 'manifest.json')) ? EXTENSION_SOURCE_DIR : null;
   const data = { ok: Boolean(daemon.reachable && daemon.extension_connected), platform: process.platform, daemon, chrome: { installed: !!chromePath, path: chromePath }, extension: { sourcePath: extensionSource, builtPath: fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : null, connected: !!daemon.extension_connected }, nextSteps: [] };
   if (!daemon.reachable) data.nextSteps.push('Run: browser-control start');
   if (!chromePath) data.nextSteps.push('Install Google Chrome or Chromium');
@@ -140,7 +244,7 @@ async function main() {
     case 'stop': process.exit(await stopDaemon(json) ? 0 : 1); break;
     case 'restart': await stopDaemon(false); await new Promise(r => setTimeout(r, 1000)); process.exit(await startDaemon(false) ? 0 : 1); break;
     case 'logs': { let n = 100, follow = false; for (let i=1;i<args.length;i++){ if(args[i]==='-n') n=parseInt(args[++i],10)||100; if(args[i]==='-f') follow=true; } return showLogs(n, follow); }
-    case 'e2e': console.log(`Live E2E: build first, run browser-control start, load extension from ${fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : path.resolve(__dirname, '..', 'extension')} in chrome://extensions, then run npm run e2e:live.`); return;
+    case 'e2e': console.log(`Live E2E: build first, run browser-control start, load extension from ${fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : EXTENSION_SOURCE_DIR} in chrome://extensions, then run npm run e2e:live.`); return;
     default: console.error(`Unknown command: ${command}`); usage(); process.exit(2);
   }
 }
