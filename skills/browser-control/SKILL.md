@@ -44,6 +44,8 @@ Send typed command envelopes to `POST http://127.0.0.1:10087/command` or use the
 ```bash
 node scripts/browser-control.js command snapshot --session demo --args '{}'
 node scripts/browser-control.js command click --session demo --args '{"selector":"@e4"}'
+node scripts/browser-control.js command fill --session demo --args '{"selector":"@e5","value":"draft text"}'
+node scripts/browser-control.js command evaluate --session demo --args '{"code":"return { title: document.title }"}'
 ```
 
 Envelope shape:
@@ -59,7 +61,7 @@ Envelope shape:
 }
 ```
 
-Common commands: `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `screenshot`, `save_as_pdf`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `list_tabs`, `close_tab`, and `close_session`.
+Common commands: `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `screenshot`, `save_as_pdf`, `observe_start`, `observe_diff`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `list_tabs`, `close_tab`, and `close_session`.
 
 Load `references/api.md` for the full command and CLI reference.
 
@@ -76,6 +78,8 @@ Load `references/recipes.md` for task playbooks:
 - download files
 - clean up sessions
 
+For action verification, call `observe_start`, perform normal reversible actions, then call `observe_diff` to get capped added/removed visible text and network requests since the baseline marker. This does not prove request causation and may include sensitive visible text; keep summaries compact.
+
 ## Screenshots and artifacts
 
 Do not paste raw screenshot or PDF base64 into context. Use bundled artifact helpers:
@@ -85,6 +89,8 @@ bash scripts/screenshot.sh -s demo -f png
 ```
 
 Artifact-producing commands return file references and metadata. Default artifact storage is `~/.browser-control/artifacts`; override it with `BROWSER_CONTROL_ARTIFACT_DIR` when needed.
+
+`screenshot` and `save_as_pdf` responses intentionally omit raw base64 after the daemon persists the file. Read the returned artifact path from `data.artifact.path` or `artifacts[0].path`; the `scripts/screenshot.sh` helper does this and prints only the saved file path.
 
 ## Confirmation boundaries
 
@@ -110,6 +116,6 @@ node scripts/browser-control.js doctor --json
 node scripts/browser-control.js logs -n 100
 ```
 
-If `extension_connected` is false, browser automation is blocked except for diagnostics; ask the user to load or reload the Chrome extension when you cannot safely do it. If commands fail with `Element not found`, take a fresh `snapshot` and rebuild the locator.
+If `extension_connected` is false, browser automation is blocked except for diagnostics; ask the user to load or reload the Chrome extension when you cannot safely do it. If commands fail with `Element not found`, take a fresh `snapshot` and rebuild the locator. Validation errors include stable `error.details`; for example `fill` requires `args.value` (not `args.text`).
 
 Load `references/decision-guide.md` for readiness/failure decisions and `references/troubleshooting.md` for detailed recovery steps and known limitations.

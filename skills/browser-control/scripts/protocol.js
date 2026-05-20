@@ -15,6 +15,8 @@ const COMMANDS = {
   evaluate: { required: ['code'] },
   screenshot: { required: [] },
   save_as_pdf: { required: [] },
+  observe_start: { required: [] },
+  observe_diff: { required: ['baselineId'] },
   network: { required: ['cmd'] },
   network_start: { required: [] },
   network_list: { required: [] },
@@ -80,7 +82,7 @@ function validateRequest(request) {
   }
   for (const field of spec.required) {
     if (request.args[field] === undefined || request.args[field] === null || request.args[field] === '') {
-      throw new ProtocolError('VALIDATION_ERROR', `${field} is required for command '${request.command}'`, { field, command: request.command });
+      throw new ProtocolError('VALIDATION_ERROR', `${field} is required for command '${request.command}'`, validationDetails(request, spec, field));
     }
   }
   if (request.command === 'set_checked' && typeof request.args.checked !== 'boolean') {
@@ -92,12 +94,61 @@ function validateRequest(request) {
   return request;
 }
 
+function validationDetails(request, spec, field) {
+  const details = {
+    field,
+    command: request.command,
+    required: spec.required,
+    provided: Object.keys(request.args || {})
+  };
+  if (request.command === 'fill' && field === 'value' && request.args && Object.prototype.hasOwnProperty.call(request.args, 'text')) {
+    details.hint = 'Use args.value for fill. args.text is not part of the fill command protocol.';
+    details.receivedAlias = 'text';
+    details.expectedAlias = 'value';
+  }
+  return details;
+}
+
 function protocolErrorFrom(err, fallbackCode = 'BACKEND_ERROR') {
   if (err instanceof ProtocolError) return err;
   const message = err?.message || String(err);
-  const retryable = /timeout|disconnected|not connected|temporarily/i.test(message);
+  if (/observation baseline not found|baseline not found/i.test(message)) {
+    return new ProtocolError('NOT_FOUND', message, {
+      nextSteps: [
+        'Run observe_start again for the active session tab.',
+        'If navigation occurred, create a new baseline before retrying observe_diff.'
+      ]
+    }, true);
+  }
+  if (/element not found|no element/i.test(message)) {
+    return new ProtocolError('NOT_FOUND', message, {
+      nextSteps: [
+        'Run snapshot again and use a fresh @e reference.',
+        'If the page changed, wait_for the target text or selector before retrying.'
+      ]
+    }, true);
+  }
+  if (/no active tab/i.test(message)) {
+    return new ProtocolError('BACKEND_UNAVAILABLE', message, {
+      nextSteps: [
+        'Run navigate to open a tab in this session, or find_tab with attach=true to reuse an existing tab.'
+      ]
+    }, true);
+  }
+  if (/extension.*not connected|not connected|disconnected/i.test(message)) {
+    return new ProtocolError('BACKEND_UNAVAILABLE', message, {
+      nextSteps: [
+        'Run doctor --json to confirm daemon and extension readiness.',
+        'Reload the Chrome extension if doctor reports extension_connected=false.'
+      ]
+    }, true);
+  }
+  const retryable = /timeout|temporarily/i.test(message);
   const code = /timeout/i.test(message) ? 'TIMEOUT' : retryable ? 'BACKEND_UNAVAILABLE' : fallbackCode;
-  return new ProtocolError(code, message, undefined, retryable);
+  const details = retryable ? {
+    nextSteps: ['Retry after wait_for or increase timeoutMs if the page is still loading.']
+  } : undefined;
+  return new ProtocolError(code, message, details, retryable);
 }
 
 function createResultEnvelope(request, { ok, backend = 'extension', tab = null, data = null, artifacts = [], error = null, diagnostics = null, startedAt, endedAt = new Date().toISOString() }) {

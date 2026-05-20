@@ -76,6 +76,12 @@ Responses include:
 
 Common error codes: `VALIDATION_ERROR`, `UNKNOWN_COMMAND`, `TIMEOUT`, `BACKEND_UNAVAILABLE`, `BACKEND_ERROR`, `UNSUPPORTED`, and `NOT_FOUND`.
 
+Validation and recoverable backend failures include `error.details` when the agent can act on them. Examples:
+
+- `fill` with `text` instead of `value` returns a `VALIDATION_ERROR` whose details point to `args.value`.
+- stale `@e` references usually return `NOT_FOUND` with next steps to take a fresh `snapshot` and retry after `wait_for` if needed.
+- missing active tabs or disconnected extension failures return `BACKEND_UNAVAILABLE` with readiness or attach/navigation guidance.
+
 ## Browser commands
 
 ### `navigate`
@@ -112,6 +118,12 @@ Clear and fill an input, textarea, contenteditable element, or select.
 
 Arguments: `selector` and `value` required, optional `tabId`.
 
+Use `value` exactly:
+
+```json
+{"command":"fill","args":{"selector":"@e5","value":"draft text"}}
+```
+
 ### `press`
 
 Press a keyboard key, optionally targeting an element first.
@@ -142,7 +154,16 @@ Evaluate JavaScript in the page context.
 
 Arguments: `code` required, optional `tabId`.
 
-Prefer self-contained expressions or IIFEs to avoid global redeclaration conflicts.
+`code` may be either a function body with an explicit `return` or a single expression/IIFE:
+
+```json
+{"command":"evaluate","args":{"code":"return { title: document.title }"}}
+{"command":"evaluate","args":{"code":"(() => ({ title: document.title }))()"}}
+```
+
+Successful evaluations return JSON-compatible data at `data.result`. Undefined results are normalized to `null` with `data.serialization.undefinedResult=true`, so agents can distinguish "no value returned" from a transport failure. DOM nodes, errors, circular references, functions, symbols, and very large structures are sanitized with caps; when this happens, `data.serialization.warnings` and/or `data.serialization.truncated` explain the conversion.
+
+Prefer explicit `return ...` for multi-statement snippets to avoid accidental `undefined` results.
 
 ### `screenshot`
 
@@ -151,6 +172,8 @@ Capture a viewport or full-page screenshot.
 Arguments: optional `tabId`, `format` (`png` or `jpeg`), `quality`, `fullPage`.
 
 Use `bash skills/browser-control/scripts/screenshot.sh` for routine screenshots so the agent receives a file path instead of large image data.
+
+The daemon persists returned screenshot base64 into an artifact and strips the raw payload from the normal envelope. Consumers should use `data.artifact.path` or `artifacts[0].path`; `scripts/screenshot.sh` accepts both artifact-backed and raw-base64 response shapes.
 
 ### `save_as_pdf`
 
@@ -166,6 +189,71 @@ Arguments: optional `tabId`, `paper_format`, `landscape`, `scale`, `print_backgr
 - `network_stop`: stop capture and clear persisted capture state.
 
 `navigate` also starts API-focused network capture for the session before page load.
+
+### Observation commands
+
+The Action Observation Layer is specified in `docs/adr-action-observation-layer.md`. Use it when an agent needs to know what visible text and API/network activity changed after ordinary browser actions. Observation reads visible page text, so keep the existing sensitive-data and confirmation boundaries.
+
+#### `observe_start`
+
+Capture a viewport-text baseline for the current session tab and store it in daemon-managed short-lived baseline storage. The full baseline is not returned by default.
+
+Arguments: optional `tabId`, optional `mode` (`viewport_text`), optional `baselineId`, optional `includeNetworkMarker`, optional `maxTextChars`, optional `maxTextRuns`.
+
+Response data:
+
+```json
+{
+  "baselineId": "obs_20260520_abc123",
+  "session": "demo",
+  "tabId": 123,
+  "url": "https://example.com/page",
+  "title": "Example",
+  "observedAt": "2026-05-20T06:00:00.000Z",
+  "navigationKey": "123:https://example.com/page",
+  "networkMarker": { "markerId": "net_20260520_abc123", "timestampMs": 1779256800000 },
+  "summary": { "textRunCount": 42, "visibleTextChars": 1800, "truncated": false }
+}
+```
+
+#### `observe_diff`
+
+Capture the current viewport text, compare it with a stored baseline, and return a capped added/removed visible-text delta plus optional network requests since the baseline marker.
+
+Arguments: `baselineId` required, optional `tabId`, optional `includeCurrent`, optional `includeNetwork`, optional `maxAdded`, optional `maxRemoved`, optional `maxSummaryChars`, optional `allowStaleNavigationDiff`.
+
+Response data:
+
+```json
+{
+  "baselineId": "obs_20260520_abc123",
+  "session": "demo",
+  "tabId": 123,
+  "urlChanged": false,
+  "stale": false,
+  "summary": "Visible text added: Saved successfully. Removed: Submitting.",
+  "textDiff": {
+    "addedText": ["Saved successfully"],
+    "removedText": ["Submitting"],
+    "truncated": false
+  },
+  "network": {
+    "sinceMarkerId": "net_20260520_abc123",
+    "sinceTimestampMs": 1779256800000,
+    "requestCount": 1,
+    "requests": [{ "requestId": "...", "method": "POST", "url": "/api/save", "status": 200 }],
+    "truncated": false
+  }
+}
+```
+
+Constraints:
+
+- Baselines are scoped to `session + tabId + baselineId`; cross-tab diff is invalid unless a future command explicitly supports it.
+- Navigation invalidates baselines for the navigated tab; if stale baseline data is available, different-origin navigation should not compute text diff by default.
+- Output is capped by default. Large observations should become local artifacts rather than raw response payloads.
+- Network correlation is \"requests since marker\", not proof that a request was caused by an action.
+- Visible text may contain sensitive data; do not log full observations or paste full artifacts unless appropriate and user-authorized.
 
 ### File and tab commands
 

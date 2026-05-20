@@ -12,7 +12,8 @@ const MIME_BY_KIND = {
   screenshot: { png: 'image/png', jpeg: 'image/jpeg' },
   pdf: { pdf: 'application/pdf' },
   download: { bin: 'application/octet-stream' },
-  network: { txt: 'text/plain', json: 'application/json', bin: 'application/octet-stream' }
+  network: { txt: 'text/plain', json: 'application/json', bin: 'application/octet-stream' },
+  observation: { json: 'application/json', txt: 'text/plain' }
 };
 
 function sanitizeName(name) {

@@ -55,6 +55,19 @@ function log(level, message, data = null) {
 
 const sessions = new Map(); // sessionName -> { createdAt, tabCount, lastActivity }
 const artifactStore = new ArtifactStore(CONFIG.artifactDir);
+const observationBaselines = new Map(); // baselineId -> baseline record
+
+const OBSERVATION_DEFAULTS = {
+  ttlMs: 60 * 60 * 1000,
+  maxPerSession: 20,
+  maxGlobal: 200,
+  maxTextChars: 12_000,
+  maxTextRuns: 300,
+  maxAdded: 80,
+  maxRemoved: 80,
+  maxSummaryChars: 1200,
+  maxNetworkRequests: 100
+};
 
 function getOrCreateSession(name) {
   if (!name) name = 'default';
@@ -212,6 +225,267 @@ function sendError(res, statusCode, message, details = null) {
   });
 }
 
+function makeObservationBaselineId(label = '') {
+  const safe = String(label || '').replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').slice(0, 40);
+  return `${safe ? `${safe}-` : ''}obs-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function observationStorageKey(session, tabId, baselineId) {
+  return `${session || 'default'}:${tabId || 'unknown'}:${baselineId}`;
+}
+
+function cleanupObservationBaselines(now = Date.now()) {
+  for (const [key, baseline] of observationBaselines) {
+    if (baseline.expiresAtMs <= now) observationBaselines.delete(key);
+  }
+  if (observationBaselines.size <= OBSERVATION_DEFAULTS.maxGlobal) return;
+  const sorted = [...observationBaselines.entries()].sort((a, b) => (a[1].lastAccessedAtMs || a[1].createdAtMs) - (b[1].lastAccessedAtMs || b[1].createdAtMs));
+  for (const [key] of sorted.slice(0, observationBaselines.size - OBSERVATION_DEFAULTS.maxGlobal)) {
+    observationBaselines.delete(key);
+  }
+}
+
+function cleanupSessionObservationBaselines(session, tabId = null) {
+  for (const [key, baseline] of observationBaselines) {
+    if (baseline.session !== session) continue;
+    if (tabId !== null && baseline.tabId !== tabId) continue;
+    observationBaselines.delete(key);
+  }
+}
+
+function enforceSessionObservationCap(session) {
+  const entries = [...observationBaselines.entries()]
+    .filter(([, baseline]) => baseline.session === session)
+    .sort((a, b) => (a[1].lastAccessedAtMs || a[1].createdAtMs) - (b[1].lastAccessedAtMs || b[1].createdAtMs));
+  const extra = entries.length - OBSERVATION_DEFAULTS.maxPerSession;
+  if (extra > 0) {
+    for (const [key] of entries.slice(0, extra)) observationBaselines.delete(key);
+  }
+}
+
+function summarizeObservation(observation) {
+  return {
+    textRunCount: Array.isArray(observation?.textRuns) ? observation.textRuns.length : 0,
+    visibleTextChars: typeof observation?.visibleText === 'string' ? observation.visibleText.length : 0,
+    truncated: Boolean(observation?.truncated || observation?.caps?.truncated)
+  };
+}
+
+function observationNavigationKey(observation) {
+  return `${observation?.tabId || 'unknown'}:${observation?.url || ''}`;
+}
+
+async function captureObservation(request, overrides = {}) {
+  const args = {
+    mode: 'viewport_text',
+    maxTextChars: OBSERVATION_DEFAULTS.maxTextChars,
+    maxTextRuns: OBSERVATION_DEFAULTS.maxTextRuns,
+    ...(request.args || {}),
+    ...overrides
+  };
+  return sendCommandToExtension(request.session, 'observe_capture', args, request.timeoutMs);
+}
+
+async function handleObserveStart(request) {
+  cleanupObservationBaselines();
+  const markerTimestampMs = Date.now();
+  const observation = await captureObservation(request);
+  const baselineId = makeObservationBaselineId(request.args.baselineId);
+  const now = Date.now();
+  const record = {
+    baselineId,
+    session: request.session,
+    tabId: observation.tabId || request.args.tabId || null,
+    createdAt: new Date(now).toISOString(),
+    createdAtMs: now,
+    lastAccessedAtMs: now,
+    expiresAt: new Date(now + OBSERVATION_DEFAULTS.ttlMs).toISOString(),
+    expiresAtMs: now + OBSERVATION_DEFAULTS.ttlMs,
+    url: observation.url || null,
+    title: observation.title || '',
+    navigationKey: observationNavigationKey(observation),
+    networkMarker: request.args.includeNetworkMarker === false ? null : {
+      markerId: `${baselineId}-network`,
+      timestampMs: markerTimestampMs
+    },
+    observation
+  };
+  observationBaselines.set(observationStorageKey(request.session, record.tabId, baselineId), record);
+  enforceSessionObservationCap(request.session);
+
+  return {
+    data: {
+      baselineId,
+      session: request.session,
+      tabId: record.tabId,
+      url: record.url,
+      title: record.title,
+      observedAt: record.createdAt,
+      expiresAt: record.expiresAt,
+      navigationKey: record.navigationKey,
+      networkMarker: record.networkMarker,
+      summary: summarizeObservation(observation)
+    },
+    artifacts: []
+  };
+}
+
+function findObservationBaseline(session, baselineId, tabId = undefined) {
+  cleanupObservationBaselines();
+  if (tabId !== undefined && tabId !== null) {
+    return observationBaselines.get(observationStorageKey(session, tabId, baselineId)) || null;
+  }
+  for (const baseline of observationBaselines.values()) {
+    if (baseline.session === session && baseline.baselineId === baselineId) return baseline;
+  }
+  return null;
+}
+
+function textCounts(textRuns = []) {
+  const counts = new Map();
+  const ordered = [];
+  for (const run of textRuns) {
+    const text = String(run.normalizedText || run.text || '').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    if (!counts.has(text)) ordered.push(text);
+    counts.set(text, (counts.get(text) || 0) + 1);
+  }
+  return { counts, ordered };
+}
+
+function diffObservationText(beforeRuns, afterRuns, args = {}) {
+  const maxAdded = Number.isFinite(args.maxAdded) ? args.maxAdded : OBSERVATION_DEFAULTS.maxAdded;
+  const maxRemoved = Number.isFinite(args.maxRemoved) ? args.maxRemoved : OBSERVATION_DEFAULTS.maxRemoved;
+  const before = textCounts(beforeRuns);
+  const after = textCounts(afterRuns);
+  const addedText = [];
+  const removedText = [];
+  let truncated = false;
+
+  for (const text of after.ordered) {
+    const delta = (after.counts.get(text) || 0) - (before.counts.get(text) || 0);
+    for (let i = 0; i < delta; i++) {
+      if (addedText.length >= maxAdded) { truncated = true; break; }
+      addedText.push(text);
+    }
+  }
+  for (const text of before.ordered) {
+    const delta = (before.counts.get(text) || 0) - (after.counts.get(text) || 0);
+    for (let i = 0; i < delta; i++) {
+      if (removedText.length >= maxRemoved) { truncated = true; break; }
+      removedText.push(text);
+    }
+  }
+  return { addedText, removedText, truncated };
+}
+
+function buildObservationSummary(textDiff, stale, urlChanged, maxChars = OBSERVATION_DEFAULTS.maxSummaryChars) {
+  const parts = [];
+  if (stale) parts.push(urlChanged ? 'Baseline is stale because the tab URL changed.' : 'Baseline is stale.');
+  if (textDiff.addedText.length) parts.push(`Visible text added: ${textDiff.addedText.slice(0, 8).join('; ')}.`);
+  if (textDiff.removedText.length) parts.push(`Visible text removed: ${textDiff.removedText.slice(0, 8).join('; ')}.`);
+  if (!parts.length) parts.push('No added or removed visible text detected.');
+  let summary = parts.join(' ');
+  if (summary.length > maxChars) summary = `${summary.slice(0, Math.max(0, maxChars - 1))}…`;
+  return summary;
+}
+
+function requestTimestampMs(request) {
+  if (Number.isFinite(request.timestampMs)) return request.timestampMs;
+  if (Number.isFinite(request.wallTime)) return Math.round(request.wallTime * 1000);
+  if (Number.isFinite(request.timestamp)) {
+    return request.timestamp > 1e12 ? request.timestamp : Math.round(request.timestamp * 1000);
+  }
+  return null;
+}
+
+function summarizeNetworkSince(networkList, marker, limit = OBSERVATION_DEFAULTS.maxNetworkRequests) {
+  const sinceTimestampMs = marker?.timestampMs || null;
+  let requests = Array.isArray(networkList?.requests) ? networkList.requests : [];
+  if (sinceTimestampMs !== null) {
+    requests = requests.filter(r => {
+      const ts = requestTimestampMs(r);
+      return ts === null || ts >= sinceTimestampMs;
+    });
+  }
+  const truncated = requests.length > limit;
+  requests = requests.slice(0, limit).map(r => ({
+    requestId: r.id || r.requestId || r.webRequestId || r.cdpRequestId || null,
+    method: r.method || null,
+    url: r.url || null,
+    status: r.status || null,
+    statusCode: r.statusCode || null,
+    type: r.type || null,
+    timestampMs: requestTimestampMs(r)
+  }));
+  return {
+    sinceMarkerId: marker?.markerId || null,
+    sinceTimestampMs,
+    requestCount: requests.length,
+    requests,
+    truncated,
+    label: 'requests since marker; not proof of causation'
+  };
+}
+
+async function handleObserveDiff(request) {
+  const baseline = findObservationBaseline(request.session, request.args.baselineId, request.args.tabId);
+  if (!baseline) {
+    throw new Error(`Observation baseline not found or expired: ${request.args.baselineId}. Run observe_start again for the active tab.`);
+  }
+  baseline.lastAccessedAtMs = Date.now();
+
+  const current = await captureObservation(request, { tabId: request.args.tabId || baseline.tabId });
+  const currentNavigationKey = observationNavigationKey(current);
+  const urlChanged = currentNavigationKey !== baseline.navigationKey;
+  const stale = Boolean(urlChanged);
+  let textDiff = { addedText: [], removedText: [], truncated: false };
+  if (!stale || request.args.allowStaleNavigationDiff === true) {
+    textDiff = diffObservationText(baseline.observation.textRuns, current.textRuns, request.args);
+  }
+
+  let network = null;
+  if (request.args.includeNetwork !== false && baseline.networkMarker) {
+    const networkList = await sendCommandToExtension(request.session, 'network', {
+      cmd: 'list',
+      sinceTimestampMs: baseline.networkMarker.timestampMs,
+      limit: OBSERVATION_DEFAULTS.maxNetworkRequests
+    }, request.timeoutMs);
+    network = summarizeNetworkSince(networkList, baseline.networkMarker, OBSERVATION_DEFAULTS.maxNetworkRequests);
+  }
+
+  const maxSummaryChars = Number.isFinite(request.args.maxSummaryChars) ? request.args.maxSummaryChars : OBSERVATION_DEFAULTS.maxSummaryChars;
+  const summary = buildObservationSummary(textDiff, stale, urlChanged, maxSummaryChars);
+  const artifacts = [];
+  let artifact = null;
+  if (textDiff.truncated || current.truncated || request.args.includeCurrent === true) {
+    artifact = artifactStore.writeText('observation', JSON.stringify({ baseline: baseline.observation, current, textDiff, network }, null, 2), {
+      ext: 'json',
+      name: `observation-${request.args.baselineId}`,
+      mimeType: 'application/json'
+    });
+    if (artifact) artifacts.push(artifact);
+  }
+
+  return {
+    data: {
+      baselineId: baseline.baselineId,
+      session: request.session,
+      tabId: baseline.tabId,
+      url: current.url || null,
+      title: current.title || '',
+      urlChanged,
+      stale,
+      summary,
+      textDiff,
+      network,
+      current: request.args.includeCurrent === true ? current : undefined,
+      artifact
+    },
+    artifacts
+  };
+}
+
 async function handleCommand(req, res) {
   const startedAt = new Date().toISOString();
   let request;
@@ -233,9 +507,29 @@ async function handleCommand(req, res) {
 
   try {
     log('info', `Command: ${request.command}`, { session: request.session, args: Object.keys(request.args) });
+    if (request.command === 'observe_start' || request.command === 'observe_diff') {
+      const observed = request.command === 'observe_start'
+        ? await handleObserveStart(request)
+        : await handleObserveDiff(request);
+      const tab = observed.data && typeof observed.data === 'object' ? (observed.data.tab || observed.data.tabId || null) : null;
+      return sendJson(res, 200, createResultEnvelope(request, {
+        ok: true,
+        startedAt,
+        tab,
+        data: observed.data,
+        artifacts: observed.artifacts,
+        diagnostics: { extensionConnected, pendingRequests: pendingRequests.size }
+      }));
+    }
     const result = await sendCommandToExtension(request.session, mapped.command, mapped.args, request.timeoutMs);
     const { data, artifacts } = extractArtifacts(request.command, result, artifactStore);
     const tab = data && typeof data === 'object' ? (data.tab || data.tabId || null) : null;
+    if (request.command === 'navigate' && tab !== null) cleanupSessionObservationBaselines(request.session, tab);
+    if (request.command === 'close_session') cleanupSessionObservationBaselines(request.session);
+    if (request.command === 'close_tab') {
+      const closedTab = data?.closed || tab;
+      if (closedTab !== null && closedTab !== undefined) cleanupSessionObservationBaselines(request.session, closedTab);
+    }
     sendJson(res, 200, createResultEnvelope(request, {
       ok: true,
       startedAt,
@@ -247,7 +541,8 @@ async function handleCommand(req, res) {
   } catch (err) {
     const error = protocolErrorFrom(err);
     log('error', `Command failed: ${request.command}`, { code: error.code, error: error.message });
-    sendJson(res, error.code === 'TIMEOUT' ? 504 : 502, createResultEnvelope(request, {
+    const statusCode = error.code === 'TIMEOUT' ? 504 : error.code === 'NOT_FOUND' ? 404 : 502;
+    sendJson(res, statusCode, createResultEnvelope(request, {
       ok: false,
       startedAt,
       error: { code: error.code, message: error.message, retryable: error.retryable, details: error.details },

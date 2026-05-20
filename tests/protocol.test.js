@@ -12,6 +12,7 @@ const {
   validateRequest,
   createResultEnvelope,
   mapNetworkCommand,
+  protocolErrorFrom,
   ProtocolError
 } = require('../skills/browser-control/scripts/protocol');
 const { ArtifactStore, extractArtifacts } = require('../skills/browser-control/scripts/artifact-store');
@@ -31,6 +32,29 @@ test('protocol validates all supported command envelopes', () => {
 test('protocol rejects invalid commands and missing required args with stable error codes', () => {
   assert.throws(() => validateRequest(normalizeRequest({ command: 'bogus' })), err => err instanceof ProtocolError && err.code === 'UNKNOWN_COMMAND');
   assert.throws(() => validateRequest(normalizeRequest({ command: 'navigate', args: {} })), err => err instanceof ProtocolError && err.code === 'VALIDATION_ERROR');
+});
+
+test('fill validation points agents from text to value', () => {
+  assert.throws(
+    () => validateRequest(normalizeRequest({ command: 'fill', args: { selector: '@e1', text: 'hello' } })),
+    err => err instanceof ProtocolError &&
+      err.code === 'VALIDATION_ERROR' &&
+      err.details?.field === 'value' &&
+      err.details?.receivedAlias === 'text' &&
+      /args\.value/.test(err.details?.hint || '')
+  );
+});
+
+test('backend errors include recoverable next steps for common agent failures', () => {
+  const notFound = protocolErrorFrom(new Error('Element not found: @e99'));
+  assert.equal(notFound.code, 'NOT_FOUND');
+  assert.equal(notFound.retryable, true);
+  assert.ok(notFound.details?.nextSteps?.length);
+
+  const noTab = protocolErrorFrom(new Error('No active tab in session'));
+  assert.equal(noTab.code, 'BACKEND_UNAVAILABLE');
+  assert.equal(noTab.retryable, true);
+  assert.match(noTab.details.nextSteps[0], /navigate|find_tab/);
 });
 
 test('result envelope contains stable agent-facing metadata', () => {

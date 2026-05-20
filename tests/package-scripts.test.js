@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
@@ -34,4 +35,16 @@ test('skill-local script package points at browser-control.js', () => {
   assert.equal(pkg.bin['browser-control'], './browser-control.js');
   assert.equal(pkg.scripts.cli, 'node browser-control.js');
   assert.doesNotMatch(JSON.stringify(pkg), /cli\\.js/);
+});
+
+test('screenshot helper is syntactically valid and handles artifact-backed responses', () => {
+  const script = path.join(root, 'skills', 'browser-control', 'scripts', 'screenshot.sh');
+  const syntax = spawnSync('bash', ['-n', script], { encoding: 'utf8' });
+  assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout);
+
+  const source = fs.readFileSync(script, 'utf8');
+  assert.match(source, /command: \$command/);
+  assert.match(source, /data\.artifact\.path/);
+  assert.match(source, /artifacts\[0\]\.path/);
+  assert.match(source, /cp "\$ARTIFACT_PATH" "\$OUTPUT_PATH"/);
 });

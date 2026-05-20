@@ -82,47 +82,31 @@ if [[ -n "$QUALITY" && "$FORMAT" == "jpeg" ]]; then
 fi
 
 REQUEST_BODY=$(jq -n \
-  --arg action "screenshot" \
+  --arg command "screenshot" \
   --argjson args "$REQUEST_ARGS" \
   --arg session "$SESSION" \
-  '{action: $action, args: $args}' + (if $SESSION != "" then {session: $session} else {} end))
+  '{command: $command, args: $args} + (if $session != "" then {session: $session} else {} end)')
 
 trace "Requesting screenshot (format=$FORMAT, session=${SESSION:-default})..."
 
 # ─── Call daemon ──────────────────────────────────────────────────────
 
-HTTP_CODE=$(mktemp)
-RESPONSE=$(curl -s -w "%{http_code}" -o "$HTTP_CODE.body" \
+BODY_FILE=$(mktemp)
+HTTP_STATUS=$(curl -sS -w "%{http_code}" -o "$BODY_FILE" \
   -X POST "$DAEMON_URL/command" \
   -H 'Content-Type: application/json' \
   -d "$REQUEST_BODY" 2>&1) || {
-  trace "Error: curl failed: $RESPONSE"
+  trace "Error: curl failed: $HTTP_STATUS"
+  rm -f "$BODY_FILE"
   exit 1
 }
 
-HTTP_STATUS=$(cat "$HTTP_CODE.body")
-RESPONSE_BODY=$(cat "$HTTP_CODE")
-rm -f "$HTTP_CODE" "$HTTP_CODE.body"
+RESPONSE_BODY=$(cat "$BODY_FILE")
+rm -f "$BODY_FILE"
 
 if [[ "$HTTP_STATUS" -ne 200 ]]; then
   ERROR_MSG=$(echo "$RESPONSE_BODY" | jq -r '.error // "Unknown error"' 2>/dev/null || echo "HTTP $HTTP_STATUS")
   trace "Error: daemon returned status $HTTP_STATUS: $ERROR_MSG"
-  exit 1
-fi
-
-# ─── Extract base64 data ──────────────────────────────────────────────
-
-IMAGE_DATA=$(echo "$RESPONSE_BODY" | jq -er '.data.data | select(type == "string" and length > 0)' 2>/dev/null) || {
-  # Try alternative response shapes
-  IMAGE_DATA=$(echo "$RESPONSE_BODY" | jq -er '.data.image // .data.data // empty' 2>/dev/null) || {
-    trace "Error: could not extract image data from response"
-    trace "Response: $(echo "$RESPONSE_BODY" | head -c 500)"
-    exit 1
-  }
-}
-
-if [[ -z "$IMAGE_DATA" || "$IMAGE_DATA" == "null" ]]; then
-  trace "Error: empty image data received"
   exit 1
 fi
 
@@ -139,6 +123,35 @@ fi
 # Ensure output directory exists
 OUTPUT_DIR_PATH=$(dirname "$OUTPUT_PATH")
 mkdir -p "$OUTPUT_DIR_PATH"
+
+# ─── Extract artifact path or base64 data ─────────────────────────────
+
+ARTIFACT_PATH=$(echo "$RESPONSE_BODY" | jq -er '.data.artifact.path // .artifacts[0].path // empty' 2>/dev/null || true)
+if [[ -n "$ARTIFACT_PATH" && -f "$ARTIFACT_PATH" ]]; then
+  if [[ "$ARTIFACT_PATH" != "$OUTPUT_PATH" ]]; then
+    cp "$ARTIFACT_PATH" "$OUTPUT_PATH"
+  fi
+  FILE_SIZE=$(wc -c < "$OUTPUT_PATH" | tr -d ' ')
+  trace "Screenshot saved: $OUTPUT_PATH"
+  trace "  Source artifact: $ARTIFACT_PATH"
+  trace "  File size: ${FILE_SIZE} bytes"
+  echo "$OUTPUT_PATH"
+  exit 0
+fi
+
+IMAGE_DATA=$(echo "$RESPONSE_BODY" | jq -er '.data.data | select(type == "string" and length > 0)' 2>/dev/null) || {
+  # Try alternative response shapes
+  IMAGE_DATA=$(echo "$RESPONSE_BODY" | jq -er '.data.image // .data.data // empty' 2>/dev/null) || {
+    trace "Error: could not extract image data from response"
+    trace "Response: $(echo "$RESPONSE_BODY" | head -c 500)"
+    exit 1
+  }
+}
+
+if [[ -z "$IMAGE_DATA" || "$IMAGE_DATA" == "null" ]]; then
+  trace "Error: empty image data received"
+  exit 1
+fi
 
 # ─── Decode and save ──────────────────────────────────────────────────
 

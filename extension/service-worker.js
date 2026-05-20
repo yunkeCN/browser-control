@@ -281,6 +281,9 @@ async function executeCommand(requestId, session, action, args) {
       case 'screenshot':
         result = await handleScreenshot(args, session);
         break;
+      case 'observe_capture':
+        result = await handleObserveCapture(args, session);
+        break;
       case 'network':
         result = await handleNetwork(args, session);
         break;
@@ -687,8 +690,30 @@ async function handleScreenshot(args, session) {
   };
 }
 
+async function handleObserveCapture(args, session) {
+  const tabId = args?.tabId || getActiveTabId(session);
+  if (!tabId) throw new Error('No active tab in session');
+  const options = {
+    mode: args?.mode || 'viewport_text',
+    maxTextChars: Number.isFinite(args?.maxTextChars) ? args.maxTextChars : 12000,
+    maxTextRuns: Number.isFinite(args?.maxTextRuns) ? args.maxTextRuns : 300
+  };
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: captureViewportTextObservation,
+    args: [options],
+    world: 'MAIN'
+  });
+  const result = results[0]?.result || { visibleText: '', textRuns: [] };
+  return {
+    session,
+    tabId,
+    ...result
+  };
+}
+
 async function handleNetwork(args, session) {
-  const { cmd, filter, requestId, includeResources = false } = args || {};
+  const { cmd, filter, requestId, includeResources = false, sinceTimestampMs, limit } = args || {};
 
   switch (cmd) {
     case 'start':
@@ -696,7 +721,7 @@ async function handleNetwork(args, session) {
     case 'stop':
       return stopNetworkCapture(session);
     case 'list':
-      return listNetworkRequests(session, filter);
+      return listNetworkRequests(session, filter, { sinceTimestampMs, limit });
     case 'detail':
       return getNetworkRequestDetail(session, requestId);
     default:
@@ -1029,7 +1054,14 @@ function networkCompletedListener(details) {
   }
 }
 
-async function listNetworkRequests(session, filter) {
+function capturedRequestTimestampMs(r) {
+  if (Number.isFinite(r.timestampMs)) return r.timestampMs;
+  if (Number.isFinite(r.wallTime)) return Math.round(r.wallTime * 1000);
+  if (Number.isFinite(r.timestamp)) return r.timestamp > 1e12 ? r.timestamp : Math.round(r.timestamp * 1000);
+  return null;
+}
+
+async function listNetworkRequests(session, filter, options = {}) {
   let capture = networkCaptures.get(session);
   if (!capture) {
     capture = await loadPersistedNetworkCapture(session);
@@ -1039,6 +1071,13 @@ async function listNetworkRequests(session, filter) {
 
   let requests = capture.requests;
   if (filter) requests = requests.filter(r => String(r.url || '').includes(filter));
+  if (Number.isFinite(options.sinceTimestampMs)) {
+    requests = requests.filter(r => {
+      const timestampMs = capturedRequestTimestampMs(r);
+      return timestampMs === null || timestampMs >= options.sinceTimestampMs;
+    });
+  }
+  const limit = Number.isFinite(options.limit) ? options.limit : NETWORK_LIST_LIMIT;
   return {
     session,
     tabId: capture.tabId || null,
@@ -1046,13 +1085,15 @@ async function listNetworkRequests(session, filter) {
     mode: capture.includeResources ? 'all' : 'api-only',
     stored: capture.requests.length,
     limit: NETWORK_CAPTURE_LIMIT,
-    requests: requests.slice(-NETWORK_LIST_LIMIT).map(r => ({
+    sinceTimestampMs: Number.isFinite(options.sinceTimestampMs) ? options.sinceTimestampMs : null,
+    requests: requests.slice(-limit).map(r => ({
       id: r.id,
       webRequestId: r.webRequestId || null,
       cdpRequestId: r.cdpRequestId || null,
       url: r.url,
       method: r.method,
       timestamp: r.timestamp,
+      timestampMs: capturedRequestTimestampMs(r),
       type: r.type,
       source: r.source,
       tabId: r.tabId,
@@ -1407,6 +1448,195 @@ function getAccessibilitySnapshot() {
   };
 }
 
+function captureViewportTextObservation(options = {}) {
+  const maxTextChars = Number.isFinite(options.maxTextChars) ? options.maxTextChars : 12000;
+  const maxTextRuns = Number.isFinite(options.maxTextRuns) ? options.maxTextRuns : 300;
+  const viewport = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    scrollX: window.scrollX,
+    scrollY: window.scrollY
+  };
+  const textRuns = [];
+  const visibleParts = [];
+  let visibleTextChars = 0;
+  let truncated = false;
+  let counter = Array.from(document.querySelectorAll('[data-agent-id^="@e"]')).reduce((max, el) => {
+    const match = /^@e(\d+)$/.exec(el.getAttribute('data-agent-id') || '');
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+
+  function normalizeText(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function isSecretLike(text) {
+    return /(?:bearer|token|secret|password|passwd|api[_-]?key|sk-[a-z0-9_-]{12,})/i.test(String(text || ''));
+  }
+
+  function redactText(text) {
+    const normalized = normalizeText(text);
+    if (!normalized) return '';
+    return isSecretLike(normalized) ? '[redacted]' : normalized;
+  }
+
+  function rectToObject(rect) {
+    return {
+      x: Math.round(rect.x + window.scrollX),
+      y: Math.round(rect.y + window.scrollY),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height)
+    };
+  }
+
+  function intersectsViewport(rect) {
+    return rect.width > 0 && rect.height > 0 && rect.bottom >= 0 && rect.right >= 0 && rect.top <= window.innerHeight && rect.left <= window.innerWidth;
+  }
+
+  function visibleElement(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
+    const tag = el.tagName.toLowerCase();
+    if (['script', 'style', 'template', 'noscript', 'meta', 'link'].includes(tag)) return false;
+    if (el.closest('[aria-hidden="true"],[hidden],template,script,style')) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    const rect = el.getBoundingClientRect();
+    return intersectsViewport(rect) || ['input', 'textarea', 'select', 'option'].includes(tag);
+  }
+
+  function ensureAgentId(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
+    let id = el.getAttribute('data-agent-id');
+    if (!id) {
+      id = `@e${++counter}`;
+      try { el.setAttribute('data-agent-id', id); } catch { /* ignore */ }
+    }
+    return id;
+  }
+
+  function cssSelector(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
+    const tag = el.tagName.toLowerCase();
+    if (el.id) return `#${CSS.escape(el.id)}`;
+    const testId = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
+    if (testId) return `[data-testid="${CSS.escape(testId)}"]`;
+    if (typeof el.className === 'string' && el.className.trim()) {
+      const cls = el.className.trim().split(/\s+/).slice(0, 2).map(c => CSS.escape(c)).join('.');
+      if (cls) return `${tag}.${cls}`;
+    }
+    return tag;
+  }
+
+  function roleFor(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
+    const explicit = el.getAttribute('role');
+    if (explicit) return explicit;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'button') return 'button';
+    if (tag === 'a') return 'link';
+    if (tag === 'input') {
+      const type = el.getAttribute('type') || 'text';
+      if (type === 'checkbox') return 'checkbox';
+      if (type === 'radio') return 'radio';
+      if (type === 'submit' || type === 'button') return 'button';
+      return 'textbox';
+    }
+    if (tag === 'textarea') return 'textbox';
+    if (tag === 'select') return 'combobox';
+    if (/^h[1-6]$/.test(tag)) return 'heading';
+    return null;
+  }
+
+  function addRun(text, rect, el) {
+    if (textRuns.length >= maxTextRuns) {
+      truncated = true;
+      return;
+    }
+    const normalizedText = redactText(text);
+    if (!normalizedText) return;
+    const safeText = normalizedText.slice(0, 500);
+    const run = {
+      id: `t${textRuns.length + 1}`,
+      text: safeText,
+      normalizedText: safeText,
+      rect: rectToObject(rect),
+      element: ensureAgentId(el),
+      role: roleFor(el),
+      selector: cssSelector(el)
+    };
+    textRuns.push(run);
+    if (visibleTextChars < maxTextChars) {
+      const separator = visibleParts.length ? '\n' : '';
+      const remaining = maxTextChars - visibleTextChars - separator.length;
+      if (remaining > 0) {
+        visibleParts.push(separator + safeText.slice(0, remaining));
+        visibleTextChars += separator.length + Math.min(safeText.length, remaining);
+      }
+      if (safeText.length > remaining) truncated = true;
+    } else {
+      truncated = true;
+    }
+  }
+
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const text = normalizeText(node.nodeValue);
+      if (!text) return NodeFilter.FILTER_REJECT;
+      const parent = node.parentElement;
+      if (!visibleElement(parent)) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const parent = node.parentElement;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = Array.from(range.getClientRects()).filter(intersectsViewport);
+    range.detach?.();
+    for (const rect of rects) addRun(node.nodeValue, rect, parent);
+    if (textRuns.length >= maxTextRuns) {
+      truncated = true;
+      break;
+    }
+  }
+
+  const controls = Array.from(document.querySelectorAll('input, textarea, select, img, [aria-label], [placeholder]'));
+  for (const el of controls) {
+    if (textRuns.length >= maxTextRuns) {
+      truncated = true;
+      break;
+    }
+    if (!visibleElement(el)) continue;
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (type === 'password' || type === 'hidden') continue;
+    let text = '';
+    if (tag === 'select') text = el.selectedOptions?.[0]?.text || el.getAttribute('aria-label') || '';
+    else if (tag === 'img') text = el.getAttribute('alt') || el.getAttribute('aria-label') || '';
+    else text = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.value || '';
+    if (!text) continue;
+    const rect = el.getBoundingClientRect();
+    if (intersectsViewport(rect)) addRun(text, rect, el);
+  }
+
+  return {
+    url: window.location.href,
+    title: document.title,
+    viewport,
+    visibleText: visibleParts.join(''),
+    textRuns,
+    truncated,
+    caps: {
+      maxTextChars,
+      maxTextRuns,
+      textRunCount: textRuns.length,
+      visibleTextChars
+    }
+  };
+}
+
 function performClick(selector) {
   // Support @e references and CSS selectors
   const el = findElement(selector);
@@ -1609,15 +1839,119 @@ function performWaitFor(options) {
 
 
 function performEvaluate(code) {
-  // Wrap in IIFE to avoid redeclaration issues
-  try {
-    const result = eval(`(async () => { ${code} })()`);
-    if (result instanceof Promise) {
-      return result.then(r => ({ result: r })).catch(e => ({ error: e.message }));
+  function runEvaluationSource(source) {
+    const hasExplicitReturn = /\breturn\b/.test(source);
+    if (!hasExplicitReturn) {
+      try {
+        // Expression-first mode preserves snippets such as document.title
+        // or (() => ({ ok: true }))().
+        return eval('(async () => (' + source + '))()');
+      } catch (expressionError) {
+        // Fall back to function-body mode for multi-statement snippets.
+      }
     }
-    return { result };
+    return eval('(async () => { ' + source + ' })()');
+  }
+
+  function serializeEvaluationError(error) {
+    return {
+      error: error?.message || String(error),
+      errorDetails: {
+        name: error?.name || 'Error',
+        message: error?.message || String(error),
+        stack: typeof error?.stack === 'string' ? error.stack.split('\n').slice(0, 8).join('\n') : undefined
+      }
+    };
+  }
+
+  function serializeEvaluationPayload(value) {
+    const state = { warnings: [], truncated: false, seen: typeof WeakSet !== 'undefined' ? new WeakSet() : null };
+    const result = serializeEvaluationValue(value, state, 0);
+    const payload = { result };
+    if (value === undefined) {
+      payload.result = null;
+      payload.serialization = { undefinedResult: true, warnings: ['Evaluation returned undefined; use return ... or a single expression to return data.'] };
+      return payload;
+    }
+    if (state.warnings.length || state.truncated) {
+      payload.serialization = { truncated: state.truncated, warnings: state.warnings };
+    }
+    return payload;
+  }
+
+  function serializeEvaluationValue(value, state, depth) {
+    if (value === null) return null;
+    const type = typeof value;
+    if (type === 'string' || type === 'number' || type === 'boolean') return value;
+    if (type === 'undefined') return null;
+    if (type === 'bigint') {
+      state.warnings.push('Converted bigint to string.');
+      return value.toString();
+    }
+    if (type === 'symbol' || type === 'function') {
+      state.warnings.push('Converted ' + type + ' to string.');
+      return String(value);
+    }
+    if (depth >= 6) {
+      state.truncated = true;
+      return '[MaxDepth]';
+    }
+    if (state.seen && typeof value === 'object') {
+      if (state.seen.has(value)) {
+        state.warnings.push('Replaced circular reference.');
+        return '[Circular]';
+      }
+      state.seen.add(value);
+    }
+    if (typeof Element !== 'undefined' && value instanceof Element) {
+      const rect = value.getBoundingClientRect();
+      return {
+        nodeType: 'element',
+        tagName: value.tagName.toLowerCase(),
+        id: value.id || null,
+        className: typeof value.className === 'string' ? value.className : null,
+        textContent: (value.innerText || value.textContent || '').slice(0, 500),
+        boundingBox: {
+          x: Math.round(rect.x + window.scrollX),
+          y: Math.round(rect.y + window.scrollY),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        }
+      };
+    }
+    if (typeof Node !== 'undefined' && value instanceof Node) {
+      return { nodeType: value.nodeType, nodeName: value.nodeName, textContent: (value.textContent || '').slice(0, 500) };
+    }
+    if (value instanceof Error) {
+      return { name: value.name, message: value.message, stack: typeof value.stack === 'string' ? value.stack.split('\n').slice(0, 8).join('\n') : undefined };
+    }
+    if (value instanceof Date) return value.toISOString();
+    if (Array.isArray(value)) {
+      if (value.length > 100) state.truncated = true;
+      return value.slice(0, 100).map(item => serializeEvaluationValue(item, state, depth + 1));
+    }
+    const output = {};
+    const keys = Object.keys(value);
+    if (keys.length > 100) state.truncated = true;
+    for (const key of keys.slice(0, 100)) {
+      try {
+        output[key] = serializeEvaluationValue(value[key], state, depth + 1);
+      } catch (err) {
+        output[key] = '[Unserializable: ' + (err?.message || err) + ']';
+        state.warnings.push('Could not serialize property ' + key + '.');
+      }
+    }
+    return output;
+  }
+
+  const source = String(code ?? '');
+  try {
+    const result = runEvaluationSource(source);
+    return Promise.resolve(result)
+      .then(r => serializeEvaluationPayload(r))
+      .catch(e => serializeEvaluationError(e));
   } catch (e) {
-    return { error: e.message };
+    return serializeEvaluationError(e);
   }
 }
 
