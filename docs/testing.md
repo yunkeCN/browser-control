@@ -17,7 +17,7 @@ Automated tests cover protocol validation, artifact output behavior, daemon heal
 Live E2E requires Chrome and the extension:
 
 ```text
-Please load the extension from <repo>/browser-control/dist/extension in chrome://extensions, then run npm run e2e:live.
+Please load the extension from <repo>/dist/extension in chrome://extensions, then run npm run e2e:live.
 ```
 
 The live script starts a local fixture server and exercises navigation, snapshot, fill, select, checkbox, keypress, wait, click, evaluate, screenshot artifact output, PDF artifact output when Chrome debugger permission is available, network list/detail, direct download, multi-tab session metadata, and session cleanup.
@@ -26,7 +26,7 @@ If the extension is not loaded, `tests/e2e-test.sh` exits with code 2 and prints
 
 1. Open `chrome://extensions`.
 2. Enable Developer mode.
-3. Load unpacked from `<repo>/browser-control/dist/extension`.
-4. Confirm `<daemon>/health` reports `extensionConnected=true`.
+3. Load unpacked from `<repo>/dist/extension`.
+4. Confirm `http://127.0.0.1:10087/health` reports `extensionConnected=true`.
 
 Treat that state as an environment blocker rather than a product assertion failure.

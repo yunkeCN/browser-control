@@ -15,8 +15,8 @@ npm install
 npm run typecheck
 npm test
 npm run build
-node daemon/cli.js start
-node daemon/cli.js doctor --json
+browser-control start
+browser-control doctor --json
 ```
 
 Load the extension from `dist/extension` after `npm run build` (or `extension/` while developing) in `chrome://extensions` with Developer Mode enabled.

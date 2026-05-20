@@ -1,6 +1,6 @@
 # Protocol
 
-The public API is a stable command/result contract. TypeScript source of truth lives in `contracts.ts`; runtime validation lives in `daemon/protocol.js`.
+The public API is a stable command/result contract. TypeScript source of truth lives in `contracts.ts`; runtime validation lives in `skills/browser-control/scripts/protocol.js`.
 
 ## Command envelope
 

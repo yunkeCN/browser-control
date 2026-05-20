@@ -13,8 +13,8 @@ const {
   createResultEnvelope,
   mapNetworkCommand,
   ProtocolError
-} = require(protocolModule);
-const { ArtifactStore, extractArtifacts } = require(artifactStoreModule);
+} = require('../skills/browser-control/scripts/protocol');
+const { ArtifactStore, extractArtifacts } = require('../skills/browser-control/scripts/artifact-store');
 
 test('protocol validates all supported command envelopes', () => {
   for (const command of Object.keys(COMMANDS)) {

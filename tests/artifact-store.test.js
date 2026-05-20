@@ -4,8 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { artifactStoreModule } = require('./helpers/browser-control-paths');
-const { ArtifactStore, extractArtifacts } = require(artifactStoreModule);
+const { ArtifactStore, extractArtifacts } = require('../skills/browser-control/scripts/artifact-store');
 
 test('artifact store writes base64 and strips screenshot data from response', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-artifacts-'));

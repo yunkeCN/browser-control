@@ -1,7 +1,7 @@
 # Agent usage
 
-1. Check health: `node daemon/cli.js doctor --json`.
-2. Start if needed: `node daemon/cli.js start`.
+1. Check health: `browser-control doctor --json`.
+2. Start if needed: `browser-control start`.
 3. Load the extension from `dist/extension` or `extension/`.
 4. Use `POST /command` envelopes.
 5. Prefer `snapshot` first, then interact via returned `@e` references.

@@ -56,7 +56,7 @@ Chrome Manifest V3 extension that executes browser commands on behalf of the loc
 
 ### Internal
 
-- `../daemon/` — HTTP + WebSocket server this extension connects to
+- `../skills/browser-control/scripts/` — HTTP + WebSocket server and helpers this extension connects to
 
 ### External
 

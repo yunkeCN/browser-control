@@ -7,7 +7,8 @@ const http = require('node:http');
 const path = require('node:path');
 const { WebSocket } = require('ws');
 
-const { root, daemonScript } = require('./helpers/browser-control-paths');
+const root = path.resolve(__dirname, '..');
+const daemonScript = path.join(root, 'skills', 'browser-control', 'scripts', 'daemon.js');
 const port = 11088;
 
 function request(method, route, body) {
@@ -36,7 +37,7 @@ async function waitForHealth() {
 }
 
 test('fixture E2E: daemon validates commands and dispatches through extension WebSocket backend', async (t) => {
-  const daemon = spawn(process.execPath, [daemonScript], { cwd: path.dirname(daemonScript), stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, BROWSER_CONTROL_PORT: String(port) } });
+  const daemon = spawn(process.execPath, [daemonScript], { cwd: path.join(root, 'skills', 'browser-control', 'scripts'), stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, BROWSER_CONTROL_PORT: String(port) } });
   t.after(async () => {
     daemon.kill('SIGTERM');
     await new Promise(resolve => daemon.once('exit', resolve));

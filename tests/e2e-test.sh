@@ -138,7 +138,7 @@ start_fixture() {
 info "Test 1: Daemon health check"
 if ! HEALTH=$(curl -fsS "$DAEMON_URL/health"); then
   red "Daemon not running at $DAEMON_URL."
-  red "Start it with: cd $REPO_ROOT && npm run build && node skills/browser-control/scripts/browser-control.js start"
+  red "Start it with: cd $REPO_ROOT && npm run build && browser-control start"
   exit 1
 fi
 RUNNING=$(echo "$HEALTH" | jq -r '.running // false')

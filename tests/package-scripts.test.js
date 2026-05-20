@@ -12,6 +12,8 @@ test('root package exposes required verification scripts', () => {
   for (const script of ['typecheck', 'test', 'build', 'lint', 'e2e:fixture', 'e2e:live']) {
     assert.equal(typeof pkg.scripts[script], 'string', `${script} script is required`);
   }
+  assert.equal(pkg.bin['browser-control'], './skills/browser-control/scripts/browser-control.js');
+  assert.equal(pkg.bin['browser-control-install-skill'], './bin/browser-control-install-skill.js');
 });
 
 test('fixture E2E script exists and is runnable without Chrome extension', () => {

@@ -24,7 +24,7 @@ async function waitHealth() {
 }
 
 test('daemon exposes health and validates command envelopes without extension', async (t) => {
-  const child = spawn(process.execPath, [daemonScript], { stdio: 'ignore', env: { ...process.env, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(__dirname, '.tmp-artifacts') } });
+  const child = spawn(process.execPath, [path.resolve(__dirname, '..', 'skills', 'browser-control', 'scripts', 'daemon.js')], { stdio: 'ignore', env: { ...process.env, BROWSER_CONTROL_PORT: String(port), BROWSER_CONTROL_ARTIFACT_DIR: path.join(__dirname, '.tmp-artifacts') } });
   t.after(() => child.kill('SIGTERM'));
   const health = await waitHealth();
   assert.equal(health.status, 200);
