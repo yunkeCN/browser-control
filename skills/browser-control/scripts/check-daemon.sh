@@ -3,7 +3,7 @@
 # Quick check of daemon process status.
 set -euo pipefail
 
-PID_FILE="${HOME}/.browser-control/daemon.pid"
+PID_FILE="${HOME}/.browser-control"/"daemon.pid"
 DAEMON_URL="http://127.0.0.1:10087"
 JSON_OUTPUT=false
 
