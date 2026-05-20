@@ -6,7 +6,7 @@ Browser Control is a local Chrome automation bridge for AI agents:
 AI agent -> localhost HTTP daemon -> WebSocket -> Chrome extension -> browser DOM
 ```
 
-The default backend is the Chrome extension so agents can work in the user's real logged-in Chrome. 
+The source tree has two core modules: `extension/` for the Chrome MV3 extension and `skills/browser-control/` for the agent-facing skill package and daemon scripts.
 
 ## Quick start
 
@@ -15,11 +15,20 @@ npm install
 npm run typecheck
 npm test
 npm run build
-browser-control start
+browser-control start --json
 browser-control doctor --json
 ```
 
 Load the extension from `dist/extension` after `npm run build` (or `extension/` while developing) in `chrome://extensions` with Developer Mode enabled.
+
+## Install the skill for agents
+
+```bash
+node bin/browser-control-install-skill.js --client codex --dry-run --json
+node bin/browser-control-install-skill.js --client codex --mode copy --force
+```
+
+Use `--target DIR` for a custom skills directory, `--client claude` for Claude Code style installs, or `--client all` to try known clients. The installer prints the Chrome extension path to load.
 
 Daemon URL: `http://127.0.0.1:10087`  
 Extension WebSocket: `ws://127.0.0.1:10087/ws`  
@@ -39,8 +48,6 @@ POST `/command` with a typed envelope:
   "timeoutMs": 30000
 }
 ```
-
-Legacy `{ "action": "..." }` requests are still normalized during migration.
 
 Supported commands include `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `screenshot`, `save_as_pdf`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `list_tabs`, `close_tab`, and `close_session`.
 

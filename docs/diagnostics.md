@@ -1,6 +1,6 @@
 # Diagnostics
 
-Use the Node CLI for cross-platform diagnostics:
+Use the Browser Control CLI for cross-platform diagnostics:
 
 ```bash
 browser-control status --json
@@ -10,4 +10,4 @@ browser-control diagnose chrome --json
 browser-control diagnose extension --json
 ```
 
-The doctor reports daemon reachability, PID status, Chrome/Chromium discovery, extension source/build paths, extension connection state, and next steps.
+From source, the same CLI is `node skills/browser-control/scripts/browser-control.js`. The doctor reports daemon reachability, PID status, Chrome/Chromium discovery, extension source/build paths, extension connection state, and next steps.

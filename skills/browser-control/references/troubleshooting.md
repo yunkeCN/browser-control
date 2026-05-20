@@ -56,7 +56,8 @@ During development the source path is usually `<repo>/extension`. After a build,
 Use helper scripts instead of embedding base64 in the conversation:
 
 ```bash
-bash skills/browser-control/scripts/screenshot.sh -s demo -f png
+bash scripts/health-check.sh --json
+bash ././scripts/screenshot helper -p
 ```
 
 Artifacts are written under `~/.browser-control/artifacts` unless `BROWSER_CONTROL_ARTIFACT_DIR` is set.
