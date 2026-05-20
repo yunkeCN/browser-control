@@ -3,7 +3,7 @@
 # Quick check of daemon process status.
 set -euo pipefail
 
-PID_FILE="${HOME}/.browser-control"/"daemon.pid"
+PID_FILE="${HOME}/.browser-control/daemon.pid"
 DAEMON_URL="http://127.0.0.1:10087"
 JSON_OUTPUT=false
 
@@ -40,7 +40,11 @@ if HTTP_RESP=$(curl -s -o /dev/null -w "%{http_code}" "$DAEMON_URL/health" 2>/de
   fi
 fi
 
-RUNNING=$($PID_RUNNING || $HTTP_HEALTHY && echo true || echo false)
+if [[ "$PID_RUNNING" == "true" || "$HTTP_HEALTHY" == "true" ]]; then
+  RUNNING=true
+else
+  RUNNING=false
+fi
 
 if $JSON_OUTPUT; then
   jq -n \
