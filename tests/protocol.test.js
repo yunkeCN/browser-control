@@ -101,6 +101,13 @@ test('fill validation points agents from text to value', () => {
   );
 });
 
+test('wait_for accepts text args as documented', () => {
+  const req = validateRequest(normalizeRequest({ command: 'wait_for', args: { text: 'Ready', timeoutMs: 1000 } }));
+  assert.equal(req.command, 'wait_for');
+  assert.equal(req.args.text, 'Ready');
+  assert.equal(req.args.timeoutMs, 1000);
+});
+
 test('backend errors include recoverable next steps for common agent failures', () => {
   const notFound = protocolErrorFrom(new Error('Element not found: @e99'));
   assert.equal(notFound.code, 'NOT_FOUND');

@@ -195,9 +195,17 @@ Arguments: `selector` and `checked` required, optional `tabId`.
 
 ### `wait_for`
 
-Wait for a selector or text to appear.
+Wait for a selector or visible text to appear.
 
 Arguments: optional `selector`, optional `text`, optional `timeoutMs`, optional `tabId`.
+
+When `text` is provided, Browser Control waits for user-visible text using the
+same narrow visible-text semantics as the Action Observation Layer: whitespace is
+collapsed, matching is case-sensitive substring matching, hidden/ARIA-hidden and
+password/hidden input content is ignored, and visible control text such as input
+values, placeholders, selected options, image alt text, and ARIA labels may
+match. Prefer `wait_for.text` over custom `evaluate` polling for ordinary UI
+readiness checks.
 
 ### `evaluate`
 

@@ -105,6 +105,7 @@ test('fixture E2E: daemon validates commands and dispatches through extension We
     ['set_checked', { selector: '#active', checked: true }],
     ['press', { key: 'Enter' }],
     ['wait_for', { selector: '#done' }],
+    ['wait_for', { text: 'Done' }],
     ['list_tabs', {}]
   ]) {
     const res = await request('POST', '/command', { command, args, session: 'fixture' });
