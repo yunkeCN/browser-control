@@ -40,12 +40,11 @@ Repository support paths:
 npm run typecheck
 npm run lint
 npm test
-npm run build
 node skills/browser-control/scripts/browser-control.js start --json
 node skills/browser-control/scripts/browser-control.js doctor --json
 ```
 
-Load the Chrome extension from `extension/` during development or `dist/extension/` after `npm run build`.
+Load the Chrome extension from `extension/`.
 
 ## Documentation map
 

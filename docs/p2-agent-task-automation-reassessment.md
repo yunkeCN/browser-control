@@ -20,7 +20,7 @@ The fixture suite validates the P1b bounded observation MVP:
 Command evidence:
 
 - `npm test` passed 33/33 after P1b implementation.
-- `npm run lint`, `npm run typecheck`, and `npm run build` passed.
+- `npm run lint` and `npm run typecheck` passed.
 
 ### Real authenticated business-app validation
 

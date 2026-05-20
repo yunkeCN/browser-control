@@ -37,7 +37,7 @@ Chrome Manifest V3 browser-side module for Browser Control. It maintains a WebSo
 ## Testing
 
 1. Start the daemon: `node skills/browser-control/scripts/browser-control.js start --json`.
-2. Load `extension/` or `dist/extension/` in `chrome://extensions` with Developer mode enabled.
+2. Load `extension/` in `chrome://extensions` with Developer mode enabled.
 3. Confirm `doctor --json` reports `extension_connected=true`.
 4. Run `npm run e2e:live` for live Chrome smoke coverage.
 

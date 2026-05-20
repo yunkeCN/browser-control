@@ -22,7 +22,7 @@ PY
 fi
 FIXTURE_URL="http://127.0.0.1:${FIXTURE_PORT}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EXTENSION_PATH="${REPO_ROOT}/dist/extension"
+EXTENSION_PATH="${REPO_ROOT}/extension"
 TMP_DIR="$(mktemp -d)"
 FIXTURE_PID=""
 
@@ -138,7 +138,7 @@ start_fixture() {
 info "Test 1: Daemon health check"
 if ! HEALTH=$(curl -fsS "$DAEMON_URL/health"); then
   red "Daemon not running at $DAEMON_URL."
-  red "Start it with: cd $REPO_ROOT && npm run build && browser-control start"
+  red "Start it with: cd $REPO_ROOT && browser-control start"
   exit 1
 fi
 RUNNING=$(echo "$HEALTH" | jq -r '.running // false')

@@ -23,12 +23,11 @@ npm install
 npm run typecheck
 npm test
 npm run lint
-npm run build
 node skills/browser-control/scripts/browser-control.js start --json
 node skills/browser-control/scripts/browser-control.js doctor --json
 ```
 
-执行 `npm run build` 后，从 `dist/extension` 加载扩展；开发时也可以直接从 `extension/` 加载。打开 `chrome://extensions` 并启用开发者模式后选择对应目录。
+从 `extension/` 加载扩展。打开 `chrome://extensions` 并启用开发者模式后选择该目录。
 
 默认值：
 
@@ -92,6 +91,5 @@ node skills/browser-control/scripts/browser-control.js <command> [options]
 - 静态类型：`npm run typecheck`
 - 单元/集成测试：`npm test`
 - JS 语法检查：`npm run lint`
-- 构建产物：`npm run build`
 - Fixture E2E：`npm run e2e:fixture`
 - Live 扩展冒烟：加载扩展后运行 `npm run e2e:live`

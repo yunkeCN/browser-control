@@ -26,11 +26,10 @@ Regression tests for the Browser Control two-module architecture. The suite cove
 npm run typecheck
 npm run lint
 npm test
-npm run build
 npm run e2e:fixture
 ```
 
-Live browser testing requires Chrome with the extension loaded from `extension/` or `dist/extension/`, then:
+Live browser testing requires Chrome with the extension loaded from `extension/`, then:
 
 ```bash
 npm run e2e:live

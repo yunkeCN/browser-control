@@ -21,7 +21,6 @@ const DAEMON_SCRIPT = path.join(__dirname, 'daemon.js');
 const HOST = process.env.BROWSER_CONTROL_HOST || '127.0.0.1';
 const PORT = Number(process.env.BROWSER_CONTROL_PORT || 10087);
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const EXTENSION_DIR = path.join(REPO_ROOT, 'dist', 'extension');
 const SOURCE_EXTENSION_DIR = path.join(REPO_ROOT, 'extension');
 const CHROME_EXTENSION_ID = process.env.CODEX_CHROME_EXTENSION_ID || 'jfmjfhklogoienhpfnppmbcbjfjnkonk';
 const CHROME_USER_DATA = process.env.CODEX_CHROME_USER_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome');
@@ -120,10 +119,8 @@ function findChromeProfile(userData = CHROME_USER_DATA) {
 function loadedFromKind(loadedPath) {
   const loaded = realPathMaybe(loadedPath);
   const source = realPathMaybe(SOURCE_EXTENSION_DIR);
-  const dist = realPathMaybe(EXTENSION_DIR);
   if (!loaded) return 'unknown';
   if (loaded === source || loaded?.startsWith(`${source}${path.sep}`)) return 'source';
-  if (loaded === dist || loaded?.startsWith(`${dist}${path.sep}`)) return 'dist';
   return 'other';
 }
 
@@ -203,7 +200,7 @@ function buildRuntimeWarnings(daemon) {
     warnings.push('Daemon capabilities do not include actionObservation; expectChange/observe may be unsupported. Run: browser-control restart');
   }
   if (daemon.extension_connected && !daemon.runtime?.extension) {
-    warnings.push('Connected extension has not sent runtime metadata; reload the extension from the current source/dist path for full diagnostics.');
+    warnings.push('Connected extension has not sent runtime metadata; reload the extension from the current source path for full diagnostics.');
   }
   return warnings;
 }
@@ -376,7 +373,6 @@ async function diagnose(kind, json = false) {
     chrome: { installed: !!chromePath, path: chromePath },
     extension: {
       sourcePath: extensionSource,
-      builtPath: fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : null,
       connected: !!daemon.extension_connected,
       loaded: loadedExtension,
       runtime: daemon.runtime?.extension || null
@@ -390,8 +386,7 @@ async function diagnose(kind, json = false) {
   if (!daemon.reachable) data.nextSteps.push('Run: browser-control start');
   if (!chromePath) data.nextSteps.push('Install Google Chrome or Chromium');
   if (runtimeWarnings.length) data.nextSteps.push(...runtimeWarnings);
-  if (!daemon.extension_connected) data.nextSteps.push(`Load extension from ${data.extension.builtPath || extensionSource || '<repo>/extension'} in chrome://extensions`);
-  if (loadedExtension.loadedFrom === 'dist') data.nextSteps.push('Chrome appears to load dist/extension: run npm run build after source changes, then reload the extension in chrome://extensions.');
+  if (!daemon.extension_connected) data.nextSteps.push(`Load extension from ${extensionSource || '<repo>/extension'} in chrome://extensions`);
   if (loadedExtension.loadedFrom === 'source') data.nextSteps.push('Chrome appears to load extension/: reload the extension after service-worker/manifest changes; refresh pages after content-script changes.');
   if (daemon.reachable && runtimeWarnings.some(w => /daemon may be old|Run: browser-control restart/i.test(w))) data.nextSteps.push('Run: browser-control restart');
   if (kind && kind !== 'all') {
@@ -468,7 +463,7 @@ async function main() {
     case 'e2e': {
       const loaded = detectLoadedExtension();
       const pathHint = loaded.loadedPath ? ` Loaded path: ${loaded.loadedPath}.` : '';
-      console.log(`Live E2E: build first if Chrome loads dist/extension, run browser-control start, load extension from ${fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : SOURCE_EXTENSION_DIR} in chrome://extensions, reload it, then run npm run e2e:live.${pathHint}`);
+      console.log(`Live E2E: run browser-control start, load extension from ${SOURCE_EXTENSION_DIR} in chrome://extensions, reload it, then run npm run e2e:live.${pathHint}`);
       return;
     }
     default: console.error(`Unknown command: ${command}`); usage(); process.exit(2);

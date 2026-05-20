@@ -4,28 +4,25 @@ Browser Control uses a Chrome Manifest V3 extension as the browser-side module.
 
 ## Development load
 
-1. Run `npm run build` when you want the built artifact, or use the source extension during local development.
-2. Open `chrome://extensions`.
-3. Enable Developer mode.
-4. Click **Load unpacked**.
-5. Select one of these directories:
-   - Source: `<repo>/extension`
-   - Build output: `<repo>/dist/extension`
-6. Start the daemon with `node skills/browser-control/scripts/browser-control.js start`.
-7. Confirm connection with `node skills/browser-control/scripts/browser-control.js doctor --json`.
+1. Open `chrome://extensions`.
+2. Enable Developer mode.
+3. Click **Load unpacked**.
+4. Select `<repo>/extension`.
+5. Start the daemon with `node skills/browser-control/scripts/browser-control.js start`.
+6. Confirm connection with `node skills/browser-control/scripts/browser-control.js doctor --json`.
 
-`doctor --json` reports the repository source path, built path, and (when Chrome profile data is readable) the currently loaded unpacked extension path. It also reports extension runtime metadata after the extension connects to the daemon. Missing runtime metadata is a warning for stale/legacy extension builds, not a global command blocker.
+`doctor --json` reports the repository source path and, when Chrome profile data is readable, the currently loaded unpacked extension path. It also reports extension runtime metadata after the extension connects to the daemon. Missing runtime metadata is a warning for stale/legacy extensions, not a global command blocker.
 
 ## Reload matrix
 
-| Change made | If Chrome loads `<repo>/extension` | If Chrome loads `<repo>/dist/extension` |
-| --- | --- | --- |
-| Daemon or CLI code under `skills/browser-control/scripts/` | Run `browser-control restart`; extension reload usually not required. | Run `npm run build`, then `browser-control restart` if using built skill scripts. |
-| Extension service worker or `manifest.json` | Click **Reload** for the unpacked extension in `chrome://extensions`. | Run `npm run build`, then click **Reload** for the built unpacked extension. |
-| `content.js` | Reload the extension, then refresh already-open target pages. | Run `npm run build`, reload the extension, then refresh already-open target pages. |
-| Docs/tests only | No browser reload required. | No browser reload required. |
+| Change made | Required action |
+| --- | --- |
+| Daemon or CLI code under `skills/browser-control/scripts/` | Run `browser-control restart`; extension reload usually not required. |
+| Extension service worker or `manifest.json` | Click **Reload** for the unpacked extension in `chrome://extensions`. |
+| `content.js` | Reload the extension, then refresh already-open target pages. |
+| Docs/tests only | No browser reload required. |
 
-The built extension includes sanitized `browser-control-build.json` metadata (timestamp, git hash when available, dirty flag). Source extension loads intentionally do not include local private paths in runtime metadata.
+The extension reports source-channel runtime metadata and does not include local private source paths.
 
 ## Connection defaults
 

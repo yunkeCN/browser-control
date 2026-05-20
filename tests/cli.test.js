@@ -72,7 +72,7 @@ test('doctor warns when reachable daemon has old health/status shape', async (t)
       settings: {
         lalpaaopaejaejbchhlfggfnlafkcldd: {
           state: 1,
-          path: path.join(path.resolve(__dirname, '..'), 'dist', 'extension'),
+          path: path.join(path.resolve(__dirname, '..'), 'extension'),
           manifest: { name: 'Browser Control', version: '1.0.0' }
         }
       }
@@ -84,7 +84,7 @@ test('doctor warns when reachable daemon has old health/status shape', async (t)
   assert.match(parsed.runtimeDiagnostics.warnings.join(' '), /daemon may be old/i);
   assert.match(parsed.nextSteps.join(' '), /browser-control restart/);
   assert.equal(parsed.extension.loaded.extensionId, 'lalpaaopaejaejbchhlfggfnlafkcldd');
-  assert.equal(parsed.extension.loaded.loadedFrom, 'dist');
+  assert.equal(parsed.extension.loaded.loadedFrom, 'source');
   assert.equal(parsed.extension.loaded.matchedBy, 'manifest-or-path');
 });
 

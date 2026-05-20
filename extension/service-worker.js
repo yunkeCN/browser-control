@@ -71,21 +71,6 @@ function createArtifactHint(kind, options = {}) {
 
 async function getExtensionRuntimeMetadata() {
   if (extensionRuntimeMetadata !== null) return extensionRuntimeMetadata;
-  let build = { channel: 'source', source: 'extension' };
-  try {
-    const response = await fetch(chrome.runtime.getURL('browser-control-build.json'));
-    if (response.ok) {
-      const parsed = await response.json();
-      build = {
-        channel: parsed.channel || 'dist',
-        builtAt: parsed.builtAt || null,
-        sourceCommit: parsed.sourceCommit || null,
-        sourceDirty: parsed.sourceDirty === true
-      };
-    }
-  } catch {
-    // Source extension loads do not include generated dist build metadata.
-  }
   const manifest = chrome.runtime.getManifest();
   extensionRuntimeMetadata = {
     layer: 'extension',
@@ -94,7 +79,7 @@ async function getExtensionRuntimeMetadata() {
     manifestVersion: manifest.manifest_version,
     protocolVersion: ARTIFACT_SCHEMA_VERSION,
     artifactSchemaVersion: ARTIFACT_SCHEMA_VERSION,
-    build,
+    build: { channel: 'source', source: 'extension' },
     capabilities: EXTENSION_CAPABILITIES
   };
   return extensionRuntimeMetadata;

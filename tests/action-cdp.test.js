@@ -75,7 +75,7 @@ test('extension announces runtime metadata and browser-side capabilities', () =>
   assert.match(serviceWorker, /'observe_diff'/);
   assert.match(serviceWorker, /async function getExtensionRuntimeMetadata/);
   assert.match(serviceWorker, /extensionRuntimeMetadata/);
-  assert.match(serviceWorker, /browser-control-build\.json/);
+  assert.match(serviceWorker, /channel:\s*'source'/);
   assert.match(serviceWorker, /type:\s*'hello'/);
   assert.match(serviceWorker, /sendExtensionHello\(\)/);
 });

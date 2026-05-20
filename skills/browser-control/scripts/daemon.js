@@ -128,7 +128,7 @@ function runtimeMetadata() {
 function capabilityWarnings() {
   const warnings = [];
   if (extensionConnected && !extensionRuntime) {
-    warnings.push('Connected extension has not sent runtime metadata; it may be an older source/dist build. Ordinary commands remain enabled, but reload the extension for full diagnostics.');
+    warnings.push('Connected extension has not sent runtime metadata; it may be an older extension. Ordinary commands remain enabled, but reload the source extension for full diagnostics.');
   }
   return warnings;
 }
@@ -152,7 +152,7 @@ function ensureActionObservationSupported(request) {
     throw new ProtocolError('UNSUPPORTED', 'Connected extension metadata does not advertise observation primitives required for expectChange/observe.', {
       requested: ['expectChange', 'observe'],
       extensionCapabilities: extensionRuntime.capabilities || [],
-      nextSteps: ['Reload the Browser Control extension from the current source/dist path, then rerun doctor --json.']
+      nextSteps: ['Reload the Browser Control extension from the source path, then rerun doctor --json.']
     });
   }
 }

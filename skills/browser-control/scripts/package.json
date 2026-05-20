@@ -10,8 +10,7 @@
     "start": "node daemon.js",
     "cli": "node browser-control.js",
     "typecheck": "node --check daemon.js && node --check browser-control.js && node --check protocol.js && node --check artifact-store.js",
-    "test": "node --test tests/*.test.js",
-    "build": "npm run typecheck && node -e \"require('./protocol'); require('./artifact-store'); console.log('build ok')\""
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

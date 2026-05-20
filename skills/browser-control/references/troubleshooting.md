@@ -43,17 +43,16 @@ If a stale PID is reported, rerun `start`; the CLI cleans stale Browser Control 
 4. Reload the extension if it was already loaded.
 5. Re-run `doctor --json` and confirm `extension_connected` is true.
 
-During development the source path is usually `<repo>/extension`. After a build, use `<repo>/dist/extension`.
+The extension source path is `<repo>/extension`.
 
-## Source/dist reload matrix
+## Source reload matrix
 
 | Symptom or edit | Action |
 | --- | --- |
 | `doctor --json` says daemon shape may be old | Run `node skills/browser-control/scripts/browser-control.js restart`. |
-| Chrome loads `<repo>/dist/extension` and source extension files changed | Run `npm run build`, then reload the extension in `chrome://extensions`. |
 | Chrome loads `<repo>/extension` and `service-worker.js` or `manifest.json` changed | Reload the extension in `chrome://extensions`. |
 | `content.js` changed | Reload the extension and refresh target pages so the content script reinjects. |
-| `expectChange`/`observe` says observation primitives are unsupported | Reload the extension from the current source/dist path, then rerun `doctor --json`. |
+| `expectChange`/`observe` says observation primitives are unsupported | Reload the extension from the source path, then rerun `doctor --json`. |
 
 ## Command times out
 
