@@ -19,31 +19,34 @@ Run commands from this skill directory unless `browser-control` is already on `P
 
 ```bash
 node scripts/browser-control.js start --json
-node scripts/browser-control.js status --json
+node scripts/browser-control.js doctor --json
 bash scripts/health-check.sh
 ```
 
 The daemon listens on `http://127.0.0.1:10087` by default and the extension connects to `ws://127.0.0.1:10087/ws`.
 
-If Chrome is not connected, load the extension directory reported by `node scripts/browser-control.js doctor --json` in `chrome://extensions` with Developer mode enabled.
+## Agent execution loop
 
-- `node scripts/browser-control.js start [--json]` starts the singleton daemon, reusing an existing healthy daemon when present.
-- `node scripts/browser-control.js status [--json]` reports daemon, extension, sessions, and artifact directory state.
-- `node scripts/browser-control.js doctor [--json]` diagnoses daemon, Chrome, and extension setup.
-- `node scripts/browser-control.js stop [--json]` stops the daemon when it owns the PID file.
-- `bash scripts/screenshot.sh -p` captures a screenshot and prints the saved file path.
-- `bash scripts/session-cleanup.sh --dry-run` reviews idle sessions before closing them.
-
-1. Start or reuse the singleton daemon: `node scripts/browser-control.js start --json`.
-2. Confirm readiness: `node scripts/browser-control.js doctor --json` or `bash scripts/health-check.sh`.
-3. Navigate or find a tab with the command API.
-4. Take a `snapshot` before interacting. Prefer returned `@e` element references for `click`, `fill`, `press`, `select_option`, and `set_checked`.
-5. Verify page changes with another `snapshot`; use screenshots only when visual evidence is needed.
-6. Close tabs or sessions with `close_tab` / `close_session` when finished.
+1. Choose a unique `session` name for the task, such as `research-<topic>` or `checkout-review`.
+2. Start or reuse the singleton daemon: `node scripts/browser-control.js start --json`.
+3. Run `node scripts/browser-control.js doctor --json` and proceed only when the daemon is reachable and `extension_connected` is true.
+4. Navigate with `navigate` or attach to an existing tab with `find_tab`.
+5. Take a fresh `snapshot` before every element interaction.
+6. Use `@e` references from the latest snapshot for `click`, `fill`, `press`, `select_option`, and `set_checked`; fall back to stable CSS only when needed.
+7. Verify every state-changing action with `snapshot`, `wait_for`, or `scripts/screenshot.sh` when visual evidence matters.
+8. Stop and ask before sensitive, destructive, account-changing, purchase/payment, upload, submit/send/post/publish, credential, MFA, or permission-grant actions.
+9. Close task-specific tabs or sessions with `close_tab` / `close_session` when finished.
 
 ## Command API
 
-Send typed command envelopes to `POST http://127.0.0.1:10087/command`:
+Send typed command envelopes to `POST http://127.0.0.1:10087/command` or use the CLI helper:
+
+```bash
+node scripts/browser-control.js command snapshot --session demo --args '{}'
+node scripts/browser-control.js command click --session demo --args '{"selector":"@e4"}'
+```
+
+Envelope shape:
 
 ```json
 {
@@ -60,9 +63,22 @@ Common commands: `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `
 
 Load `references/api.md` for the full command and CLI reference.
 
+## Common recipes
+
+Load `references/recipes.md` for task playbooks:
+
+- read a page
+- operate UI safely
+- fill a form without submitting
+- submit after confirmation
+- capture screenshots or PDFs
+- inspect network calls
+- download files
+- clean up sessions
+
 ## Screenshots and artifacts
 
-Do not paste raw screenshot or PDF base64 into context. Use the bundled artifact helpers:
+Do not paste raw screenshot or PDF base64 into context. Use bundled artifact helpers:
 
 ```bash
 bash scripts/screenshot.sh -s demo -f png
@@ -70,16 +86,21 @@ bash scripts/screenshot.sh -s demo -f png
 
 Artifact-producing commands return file references and metadata. Default artifact storage is `~/.browser-control/artifacts`; override it with `BROWSER_CONTROL_ARTIFACT_DIR` when needed.
 
-## Safety rules
+## Confirmation boundaries
 
-- Browser Control is localhost-only; do not expose the daemon to public interfaces.
-- Ask for confirmation before submitting forms, purchases, destructive actions, or sensitive personal data.
-- Use `snapshot` before `@e` interactions so the target is explicit and current.
-- Do not bypass browser, site, or account safety warnings.
-- Prefer user-visible, reversible actions; report when a task requires credentials, MFA, payment, or privileged access.
-- Always close task-specific sessions when work is done.
+Must ask the user before:
 
-## Troubleshooting
+- clicking Submit, Send, Post, Publish, Confirm, Buy, Pay, Delete, Cancel, or similar final-action controls
+- placing orders, payments, subscriptions, bookings, or irreversible changes
+- changing account, security, privacy, OAuth, permission, or organization settings
+- uploading local files or entering/sending personal, sensitive, private, or credential-like data
+- handling login, MFA, CAPTCHA, browser permission prompts, or native file pickers
+
+Usually no confirmation is needed for navigation, reading visible content, opening non-submitting menus, taking screenshots for task evidence, or filling reversible draft fields with non-sensitive content.
+
+If risk is ambiguous, stop and ask.
+
+## Readiness and troubleshooting
 
 Start with:
 
@@ -89,6 +110,6 @@ node scripts/browser-control.js doctor --json
 node scripts/browser-control.js logs -n 100
 ```
 
-If the daemon is reachable but `extension_connected` is false, reload the Chrome extension and verify it points to the same host and port. If commands fail with `Element not found`, take a fresh `snapshot` and rebuild the locator.
+If `extension_connected` is false, browser automation is blocked except for diagnostics; ask the user to load or reload the Chrome extension when you cannot safely do it. If commands fail with `Element not found`, take a fresh `snapshot` and rebuild the locator.
 
-Load `references/troubleshooting.md` for detailed recovery steps and known limitations.
+Load `references/decision-guide.md` for readiness/failure decisions and `references/troubleshooting.md` for detailed recovery steps and known limitations.

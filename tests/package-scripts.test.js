@@ -28,3 +28,10 @@ test('root package points public browser-control bin and tests at the skill layo
   assert.equal(pkg.bin['browser-control'], './skills/browser-control/scripts/browser-control.js');
   assert.doesNotMatch(pkg.scripts.test, /daemon\/tests|daemon\\tests/);
 });
+
+test('skill-local script package points at browser-control.js', () => {
+  const pkg = require(path.join(root, 'skills', 'browser-control', 'scripts', 'package.json'));
+  assert.equal(pkg.bin['browser-control'], './browser-control.js');
+  assert.equal(pkg.scripts.cli, 'node browser-control.js');
+  assert.doesNotMatch(JSON.stringify(pkg), /cli\\.js/);
+});

@@ -37,6 +37,34 @@ function httpRequest(urlPath, timeout = 3000) {
     req.on('error', reject); req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
   });
 }
+function httpPostJson(urlPath, body, timeout = 30000) {
+  return new Promise((resolve, reject) => {
+    const payload = JSON.stringify(body);
+    const req = http.request({
+      hostname: HOST,
+      port: PORT,
+      path: urlPath,
+      method: 'POST',
+      timeout,
+      headers: {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(payload)
+      }
+    }, (res) => {
+      let text = '';
+      res.on('data', c => text += c);
+      res.on('end', () => {
+        let data = text;
+        try { data = text ? JSON.parse(text) : null; } catch {}
+        resolve({ status: res.statusCode, data });
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
+    req.write(payload);
+    req.end();
+  });
+}
 async function statusData() {
   const pid = readPid();
   const pidRunning = pid ? isProcessRunning(pid) : false;
@@ -221,7 +249,55 @@ async function diagnose(kind, json = false) {
   console.log(JSON.stringify(data, null, 2));
 }
 function usage() {
-  console.log(`Browser Control CLI\n\nUsage: browser-control <command> [options]\n\nCommands:\n  status [--json]           Show daemon status\n  doctor [--json]           Run cross-platform daemon/chrome/extension diagnostics\n  diagnose <target> [--json] Diagnose daemon, chrome, or extension\n  start [--json]            Start the daemon\n  stop [--json]             Stop the daemon\n  restart                   Restart the daemon\n  logs [-n N] [-f]          Show recent logs\n  e2e --help                Show live E2E handoff instructions\n\nDaemon URL: http://${HOST}:${PORT}\nWebSocket:  ws://${HOST}:${PORT}/ws\nLog dir:    ${LOG_DIR}`);
+  console.log(`Browser Control CLI\n\nUsage: browser-control <command> [options]\n\nCommands:\n  status [--json]           Show daemon status\n  doctor [--json]           Run cross-platform daemon/chrome/extension diagnostics\n  diagnose <target> [--json] Diagnose daemon, chrome, or extension\n  start [--json]            Start the daemon\n  stop [--json]             Stop the daemon\n  restart                   Restart the daemon\n  logs [-n N] [-f]          Show recent logs\n  command <name> [options]  Send a browser command envelope to /command\n  e2e --help                Show live E2E handoff instructions\n\nBrowser command options:\n  --session <name>          Session name (default: default)\n  --args <json>             Command args as JSON object (default: {})\n  --timeout-ms <ms>         Command timeout in milliseconds (default: 30000)\n  --id <id>                 Request id (default: generated)\n  --version <version>       Protocol version (default: 2026-05-19)\n\nDaemon URL: http://${HOST}:${PORT}\nWebSocket:  ws://${HOST}:${PORT}/ws\nLog dir:    ${LOG_DIR}`);
+}
+
+function parseBrowserCommandArgs(argv) {
+  const parsed = {
+    command: argv[0],
+    session: 'default',
+    args: {},
+    timeoutMs: 30000,
+    version: '2026-05-19',
+    id: `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  };
+  if (!parsed.command || parsed.command.startsWith('-')) throw new Error('command requires a browser command name');
+  for (let i = 1; i < argv.length; i += 1) {
+    const arg = argv[i];
+    const readValue = (name) => {
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`);
+      i += 1;
+      return value;
+    };
+    if (arg === '--session') parsed.session = readValue(arg);
+    else if (arg === '--args') {
+      const raw = readValue(arg);
+      try { parsed.args = JSON.parse(raw); } catch (err) { throw new Error(`--args must be valid JSON: ${err.message}`); }
+      if (!parsed.args || typeof parsed.args !== 'object' || Array.isArray(parsed.args)) throw new Error('--args must be a JSON object');
+    } else if (arg === '--timeout-ms') {
+      parsed.timeoutMs = Number(readValue(arg));
+      if (!Number.isFinite(parsed.timeoutMs) || parsed.timeoutMs <= 0) throw new Error('--timeout-ms must be a positive number');
+    } else if (arg === '--id') parsed.id = readValue(arg);
+    else if (arg === '--version') parsed.version = readValue(arg);
+    else throw new Error(`Unknown command option: ${arg}`);
+  }
+  return parsed;
+}
+
+async function executeBrowserCommand(argv) {
+  const parsed = parseBrowserCommandArgs(argv);
+  const envelope = {
+    id: parsed.id,
+    version: parsed.version,
+    session: parsed.session,
+    command: parsed.command,
+    args: parsed.args,
+    timeoutMs: parsed.timeoutMs
+  };
+  const response = await httpPostJson('/command', envelope, parsed.timeoutMs + 1000);
+  printJson(response.data);
+  return response.status >= 200 && response.status < 300 && response.data && response.data.ok !== false;
 }
 async function main() {
   const args = process.argv.slice(2); if (args.length === 0 || args.includes('-h') || args.includes('--help') && args[0] !== 'e2e') { usage(); return; }
@@ -234,6 +310,7 @@ async function main() {
     case 'stop': process.exit(await stopDaemon(json) ? 0 : 1); break;
     case 'restart': await stopDaemon(false); await new Promise(r => setTimeout(r, 1000)); process.exit(await startDaemon(false) ? 0 : 1); break;
     case 'logs': { let n = 100, follow = false; for (let i=1;i<args.length;i++){ if(args[i]==='-n') n=parseInt(args[++i],10)||100; if(args[i]==='-f') follow=true; } return showLogs(n, follow); }
+    case 'command': process.exit(await executeBrowserCommand(args.slice(1)) ? 0 : 1); break;
     case 'e2e': console.log(`Live E2E: build first, run browser-control start, load extension from ${fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : path.join(REPO_ROOT, 'extension')} in chrome://extensions, then run npm run e2e:live.`); return;
     default: console.error(`Unknown command: ${command}`); usage(); process.exit(2);
   }

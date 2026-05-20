@@ -14,8 +14,12 @@ function makeSkillFixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-skill-src-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'references'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: browser-control\ndescription: test\n---\n');
   fs.writeFileSync(path.join(dir, 'scripts', 'browser-control.js'), '#!/usr/bin/env node\nconsole.log("ok")\n');
+  for (const file of ['api.md', 'troubleshooting.md', 'recipes.md', 'decision-guide.md']) {
+    fs.writeFileSync(path.join(dir, 'references', file), `# ${file}\n`);
+  }
   fs.chmodSync(path.join(dir, 'scripts', 'browser-control.js'), 0o755);
   return dir;
 }
@@ -43,6 +47,7 @@ test('installer copies skill into target/browser-control and refuses overwrite w
   assert.equal(first.status, 0, first.stderr);
   assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'SKILL.md')), true);
   assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'scripts', 'browser-control.js')), true);
+  assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'references', 'recipes.md')), true);
 
   const second = run(['--client', 'codex', '--target', targetParent, '--source', source, '--mode', 'copy', '--json']);
   assert.notEqual(second.status, 0);

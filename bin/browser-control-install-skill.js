@@ -80,7 +80,11 @@ function pathExists(p) {
 function validateSource(source) {
   const required = [
     path.join(source, 'SKILL.md'),
-    path.join(source, 'scripts', 'browser-control.js')
+    path.join(source, 'scripts', 'browser-control.js'),
+    path.join(source, 'references', 'api.md'),
+    path.join(source, 'references', 'troubleshooting.md'),
+    path.join(source, 'references', 'recipes.md'),
+    path.join(source, 'references', 'decision-guide.md')
   ];
   const missing = required.filter((p) => !pathExists(p));
   return { ok: missing.length === 0, missing };
@@ -150,7 +154,11 @@ function installPlan(plan, args) {
 function validateInstall(target) {
   const required = [
     path.join(target, 'SKILL.md'),
-    path.join(target, 'scripts', 'browser-control.js')
+    path.join(target, 'scripts', 'browser-control.js'),
+    path.join(target, 'references', 'api.md'),
+    path.join(target, 'references', 'troubleshooting.md'),
+    path.join(target, 'references', 'recipes.md'),
+    path.join(target, 'references', 'decision-guide.md')
   ];
   const missing = required.filter((p) => !pathExists(p));
   const executable = missing.length === 0 && (fs.statSync(path.join(target, 'scripts', 'browser-control.js')).mode & 0o111) !== 0;

@@ -29,7 +29,15 @@ Commands:
 - `doctor [--json]`: run daemon, Chrome, and extension diagnostics with next steps.
 - `diagnose daemon|chrome|extension [--json]`: show a focused diagnostic subset.
 - `logs [-n N] [-f]`: print or follow daemon logs.
+- `command <name> [--session <name>] [--args <json>] [--timeout-ms <ms>]`: send a browser command envelope to `POST /command`.
 - `e2e --help`: print live end-to-end test handoff instructions.
+
+Browser command helper examples:
+
+```bash
+node skills/browser-control/scripts/browser-control.js command snapshot --session demo --args '{}'
+node skills/browser-control/scripts/browser-control.js command click --session demo --args '{"selector":"@e4"}'
+```
 
 ## Command envelope
 
@@ -182,6 +190,8 @@ skills/browser-control/
 │   └── session-cleanup.sh
 └── references/
     ├── api.md
+    ├── decision-guide.md
+    ├── recipes.md
     ├── chrome-extension-setup.md
     └── troubleshooting.md
 ```
