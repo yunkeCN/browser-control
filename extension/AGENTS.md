@@ -1,75 +1,48 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Generated: 2026-05-19 | Updated: 2026-05-19 -->
+<!-- Updated: 2026-05-20 -->
 
 # extension
 
 ## Purpose
 
-Chrome Manifest V3 extension that executes browser commands on behalf of the local daemon. Maintains a persistent WebSocket connection to the daemon, routes commands to content scripts, manages session/tab grouping, captures screenshots, and handles network traffic monitoring.
+Chrome Manifest V3 browser-side module for Browser Control. It maintains a WebSocket connection to the local skill daemon, receives command envelopes, manages tabs/sessions, injects DOM helpers, captures screenshots/PDFs/downloads/network traffic, and exposes popup/options UI.
 
-## Key Files
+## Key files
 
 | File | Description |
 |------|-------------|
-| `manifest.json` | MV3 declaration. Permissions: activeTab, tabs, tabGroups, storage, scripting, webNavigation, downloads, pageCapture, debugger. Host permissions: `<all_urls>`. Content script matches all URLs, runs in all frames at document_idle. |
-| `service-worker.js` | Core backend. WebSocket client connecting to `ws://127.0.0.1:10087/ws` with exponential backoff reconnection. Implements all 12 command handlers (navigate, snapshot, click, fill, evaluate, screenshot, network, upload, save_as_pdf, list_tabs, close_tab, close_session). Serializes DOM manipulation functions for `chrome.scripting.executeScript`. Session management via `Map<sessionName, Set<tabId>>`. Network capture via `chrome.webRequest` + `chrome.debugger`. PDF generation via CDP `Page.printToPDF`. |
-| `content.js` | Injected into every page. Provides `getAccessibilitySnapshot()` (tree of visible/interactable elements with `@eN` references tagged as `data-agent-id`), `performClick()` (PointerEvent → MouseEvent → FocusEvent → native click), `performFill()` (3-mode: native input setter, contenteditable execCommand, select value), `performEvaluate()` (async IIFE wrapping), `getDomSnapshot()` (Playwright-style cleaned DOM), `scrollToElement()`. Also listens for `chrome.runtime.onMessage` with `ping` and `exec` messages. |
-| `popup.html` | Status dashboard — daemon connection indicator (green/red dot), WebSocket state, active session count, managed tab count, session list. Connect/Disconnect buttons. 5-second auto-refresh via setInterval polling `chrome.runtime.sendMessage({type:'getStatus'})`. |
-| `popup.js` | Popup logic: polls service worker for status every 5s, handles connect/disconnect button clicks, renders session list. |
-| `options.html` | Settings page — configure daemon URL (default ws://127.0.0.1:10087), snapshot max depth, request timeout, action confirmation toggle. Saves to `chrome.storage.sync`. |
-| `options.js` | Settings persistence: loads from `chrome.storage.sync` on page open, saves on change. |
+| `manifest.json` | MV3 declaration, permissions, host permissions, content script registration, action popup, options page, icons. |
+| `service-worker.js` | WebSocket client, command routing, tab/session management, network capture, downloads, screenshots, PDF/CDP support, injected browser operations. |
+| `content.js` | Page-side helpers for snapshots, `@e` references, click/fill/evaluate support, DOM inspection, and runtime messages. |
+| `popup.html`, `popup.js` | Status dashboard for daemon connection, WebSocket state, sessions, and managed tabs. |
+| `options.html`, `options.js` | Extension settings such as daemon URL, snapshot depth, timeout, and action confirmation. |
+| `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png` | Extension icons used by toolbar, extension management, install dialogs, and distribution. |
 
-## Subdirectories
+## For AI agents
 
-| Directory | Purpose |
-|-----------|---------|
-| `icons/` | Extension icons in 16px, 48px, 128px sizes — see `icons/AGENTS.md` |
+- This is a Chrome MV3 extension; background logic must work with service worker lifecycle restarts.
+- Keep injected functions self-contained because `chrome.scripting.executeScript` serializes them into the page context.
+- Refresh pages after `content.js` changes; reload/update the extension after `service-worker.js` or manifest changes.
+- `@e` references come from snapshot tagging and can become stale after page changes; re-snapshot before interactions.
+- Synthetic events have `isTrusted: false`; sites that require trusted gestures may reject automation.
+- Cross-origin iframes are not fully controlled from the main frame; navigate directly when practical.
+- File uploads may require native/user cooperation due to browser security limits.
 
-## For AI Agents
+## Icon notes
 
-### Working In This Directory
+- Required icon files are `icon16.png`, `icon48.png`, and `icon128.png`; names must match `manifest.json`.
+- Current icons may be placeholders; replace with production brand assets before distribution.
+- After icon changes, verify `chrome://extensions` and the pinned toolbar icon render correctly.
 
-- **This is a Chrome Manifest V3 extension** — all background logic must use service workers (no persistent background page)
-- **Service worker lifecycle**: Chrome may terminate the service worker at any time. The WebSocket reconnection logic handles this. Do NOT use `setTimeout`/`setInterval` for long-lived state — use `chrome.storage` or `chrome.tabs` APIs.
-- **DOM functions in `service-worker.js`** (lines 599-857) are **serialized and injected** via `chrome.scripting.executeScript` with `world: 'MAIN'`. They must be self-contained — no closures over service-worker scope variables.
-- **`content.js` is injected at `document_idle` in all frames**. Its `chrome.runtime.onMessage` listener handles `ping` and `exec` messages. However, the current service-worker implementation prefers direct `chrome.scripting.executeScript` over message-based content script calls.
-- **`@e` references**: elements are tagged with `data-agent-id` during snapshot. Both service-worker's serialized snapshot and content.js's snapshot now tag elements. The `findElement()` function resolves `@eN` by querying `[data-agent-id="@eN"]`.
-- **CSS selector fallback**: when `@e` refs don't resolve, standard `document.querySelector()` is used.
-- **Event dispatch sequence** for click: `pointerover → pointerdown → pointerup` (PointerEvent) → `mouseover → mousedown → mouseup → click` (MouseEvent) → `focus` (FocusEvent) → `el.click()` (native)
+## Testing
 
-### Known Limitations
-
-- **`isTrusted: false`**: All events are synthetic. Sites checking `event.isTrusted` may reject interactions.
-- **Cross-origin iframes**: Operations target the main frame only. Navigate directly to iframe URLs for cross-origin content.
-- **File upload**: Extension security limits file chooser automation — `performUpload` signals `needs_native_picker`.
-- **No `selectOption` for custom dropdowns** (div-based). Use `click` + `evaluate` instead.
-
-### Testing Requirements
-
-- Load from `chrome://extensions/` → Developer mode → Load unpacked → select this directory
-- Check service worker console at `chrome://extensions/` → "Inspect views: service worker"
-- After any `service-worker.js` change: click "Update" on chrome://extensions, then reload the service worker console
-- Content script changes require page refresh to take effect
-- Verify popup shows green "Connected" dot when daemon is running
+1. Start the daemon: `node skills/browser-control/scripts/browser-control.js start --json`.
+2. Load `extension/` or `dist/extension/` in `chrome://extensions` with Developer mode enabled.
+3. Confirm `doctor --json` reports `extension_connected=true`.
+4. Run `npm run e2e:live` for live Chrome smoke coverage.
 
 ## Dependencies
 
-### Internal
-
-- `../skills/browser-control/scripts/` — HTTP + WebSocket server and helpers this extension connects to
-
-### External
-
-| API | Purpose |
-|-----|---------|
-| `chrome.tabs` | Create, update, remove tabs |
-| `chrome.tabGroups` | Group session tabs with "🤖 session-name" labels |
-| `chrome.scripting.executeScript` | Inject functions into page context |
-| `chrome.runtime` | Service worker <-> popup messaging |
-| `chrome.storage.sync` | Settings persistence |
-| `chrome.webRequest` | Network request capture |
-| `chrome.debugger` | CDP for PDF generation and network detail |
-| `chrome.tabs.captureVisibleTab` | Screenshot capture |
-| `WebSocket` (browser) | Communication with local daemon |
-
-<!-- MANUAL: -->
+- Internal daemon/runtime: `../skills/browser-control/scripts/`
+- Chrome APIs: `tabs`, `tabGroups`, `scripting`, `runtime`, `storage`, `webRequest`, `debugger`, `downloads`, `pageCapture`
+- Browser WebSocket API for daemon communication.

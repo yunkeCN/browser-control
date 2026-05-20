@@ -1,72 +1,58 @@
-<!-- Generated: 2026-05-19 | Updated: 2026-05-19 -->
+<!-- Updated: 2026-05-20 -->
 
 # browser-control
 
 ## Purpose
 
-Browser Control — production-grade browser automation system for AI agents. Three-layer architecture: AI Agent → Local Daemon (HTTP/WebSocket) → Chrome Extension → Browser DOM. Provides 12 browser control commands through a simple HTTP JSON API on `127.0.0.1:10087`.
+Browser Control is a local Chrome automation bridge for AI agents. Agents talk to a localhost daemon packaged inside the Browser Control skill; the daemon talks to a Chrome Manifest V3 extension over WebSocket; the extension operates the user's real Chrome DOM, tabs, downloads, screenshots, and network capture.
 
-## Architecture
-
-```
-AI Agent → curl HTTP(:10087) → Daemon (Node.js) → WebSocket → Chrome Extension (MV3) → Chrome DOM
+```text
+AI Agent → skills/browser-control/scripts/browser-control.js → localhost HTTP daemon → WebSocket → extension/ → Chrome DOM
 ```
 
-- **Daemon**: Node.js HTTP + WebSocket server, localhost-only security
-- **Extension**: Chrome Manifest V3, service worker + content script
-- **Communication**: REST JSON API for agents, WebSocket for extension
-- **Security**: All communication restricted to 127.0.0.1
+## Core source modules
 
-## Key Files
+| Path | Purpose |
+|------|---------|
+| `extension/` | Chrome MV3 extension: service worker, content script, popup/options UI, icons. |
+| `skills/browser-control/` | Agent-facing skill package: `SKILL.md`, references, daemon/runtime scripts, diagnostics, artifact helpers, session utilities. |
 
-| File | Description |
-|------|-------------|
-| `SKILL.md` | Complete AI agent skill document with API reference for all 12 tools, session model, best practices, and troubleshooting |
-| `.gitignore` | Git ignore rules |
+Repository support paths:
 
-## Subdirectories
+| Path | Purpose |
+|------|---------|
+| `bin/browser-control-install-skill.js` | Installs `skills/browser-control` into Codex, Claude Code, or an explicit target. |
+| `tests/` | Unit, integration, fixture e2e, singleton daemon, and installer tests. |
+| `docs/` | Maintainer/testing documentation only. Runtime/operator docs live in the skill references. |
+| `contracts.ts` | TypeScript protocol contract used by maintainers/tests. |
 
-| Directory | Purpose |
-|-----------|---------|
-| `extension/` | Chrome Manifest V3 extension (service worker, content script, popup, options) — see `extension/AGENTS.md` |
-| `daemon/` | Node.js daemon (HTTP/WebSocket server, lifecycle CLI) — see `daemon/AGENTS.md` |
-| `scripts/` | Shell scripts for AI agents (screenshot, health-check, session-cleanup, install) — see `scripts/AGENTS.md` |
-| `diagnostics/` | Diagnostic scripts (extension detection, daemon status, Chrome launcher) — see `diagnostics/AGENTS.md` |
-| `tests/` | End-to-end test suite — see `tests/AGENTS.md` |
-| `docs/` | Additional documentation (currently empty, reserved for future docs) |
+## For AI agents
 
-## For AI Agents
+- Before browser operations, verify readiness with `node skills/browser-control/scripts/browser-control.js doctor --json` or `bash skills/browser-control/scripts/health-check.sh`.
+- Use `skills/browser-control/scripts/screenshot.sh` for screenshots; do not paste raw screenshot/PDF base64 into context.
+- Take a `snapshot` before `@e` interactions; prefer `@e` references over ad-hoc CSS selectors.
+- Use separate sessions for independent tasks and call `close_session` when done.
+- All communication is localhost-only by design; confirm before submitting sensitive, destructive, purchase, or account-affecting actions.
 
-### Working In This Directory
+## Development commands
 
-- **Before any browser operation**: verify daemon + extension are healthy via `scripts/health-check.sh`
-- **Screenshots**: never call the API directly — use `scripts/screenshot.sh` to avoid base64 context pollution
-- **Element selection**: snapshot first for `@e` references, then click/fill with those references
-- **Sessions**: use different session names for independent parallel tasks; always call `close_session` when done
-- **Security**: all communication is localhost-only; never transmit sensitive data without user confirmation
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+node skills/browser-control/scripts/browser-control.js start --json
+node skills/browser-control/scripts/browser-control.js doctor --json
+```
 
-### Testing Requirements
+Load the Chrome extension from `extension/` during development or `dist/extension/` after `npm run build`.
 
-- Start the daemon: `browser-control start` (or `node daemon/daemon.js`)
-- Load the extension in Chrome from `chrome://extensions/` (Developer mode → Load unpacked → select `extension/`)
-- Run: `bash tests/e2e-test.sh`
+## Documentation map
 
-### Common Patterns
-
-- Each command follows: `POST /command` with `{ action, args, session }` → `{ ok, data }` response
-- `@e` references (from snapshot) are preferred over CSS selectors for element targeting
-- Session tabs are grouped in Chrome with "🤖 session-name" labels
-
-## Dependencies
-
-### External
-
-| Package | Version | Purpose |
-|---------|---------|---------|
-| `ws` | ^8.18.0 | WebSocket server for extension communication |
-| `node` | >=18.0.0 | JavaScript runtime for daemon |
-| `curl` | any | HTTP client for AI agent → daemon communication |
-| `jq` | any | JSON processing in shell scripts |
-| `base64` | any | Image decoding in screenshot.sh |
-
-<!-- MANUAL: -->
+- Project overview: `README.md`
+- Canonical skill: `skills/browser-control/SKILL.md`
+- API/CLI reference: `skills/browser-control/references/api.md`
+- Troubleshooting: `skills/browser-control/references/troubleshooting.md`
+- Chrome extension setup: `skills/browser-control/references/chrome-extension-setup.md`
+- Architecture notes: `docs/maintainer-architecture.md`
+- Test/release checks: `docs/testing.md`
