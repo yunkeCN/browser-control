@@ -23,6 +23,18 @@ let requestCounter = 0;
 
 const EXTENSION_BACKEND_NAME = 'extension';
 const ARTIFACT_SCHEMA_VERSION = '2026-05-19';
+const EXTENSION_CAPABILITIES = [
+  'navigateFinalMetadata',
+  'observe_capture',
+  'observe_start',
+  'observe_diff',
+  'network',
+  'cdpMouse',
+  'cdpKeyboard',
+  'domPointer'
+];
+
+let extensionRuntimeMetadata = null;
 
 function nowIso() {
   return new Date().toISOString();
@@ -55,6 +67,48 @@ function createArtifactHint(kind, options = {}) {
     },
     createdAt: nowIso()
   };
+}
+
+async function getExtensionRuntimeMetadata() {
+  if (extensionRuntimeMetadata !== null) return extensionRuntimeMetadata;
+  let build = { channel: 'source', source: 'extension' };
+  try {
+    const response = await fetch(chrome.runtime.getURL('browser-control-build.json'));
+    if (response.ok) {
+      const parsed = await response.json();
+      build = {
+        channel: parsed.channel || 'dist',
+        builtAt: parsed.builtAt || null,
+        sourceCommit: parsed.sourceCommit || null,
+        sourceDirty: parsed.sourceDirty === true
+      };
+    }
+  } catch {
+    // Source extension loads do not include generated dist build metadata.
+  }
+  const manifest = chrome.runtime.getManifest();
+  extensionRuntimeMetadata = {
+    layer: 'extension',
+    name: manifest.name,
+    version: manifest.version,
+    manifestVersion: manifest.manifest_version,
+    protocolVersion: ARTIFACT_SCHEMA_VERSION,
+    artifactSchemaVersion: ARTIFACT_SCHEMA_VERSION,
+    build,
+    capabilities: EXTENSION_CAPABILITIES
+  };
+  return extensionRuntimeMetadata;
+}
+
+async function sendExtensionHello() {
+  try {
+    sendToDaemon({
+      type: 'hello',
+      data: await getExtensionRuntimeMetadata()
+    });
+  } catch {
+    // Hello metadata is diagnostic-only; command transport remains best-effort.
+  }
 }
 
 async function getTabMetadata(tabId) {
@@ -107,6 +161,7 @@ function connectWebSocket(options = {}) {
     console.log('[AgentBridge] Connected to daemon');
     reconnectDelay = RECONNECT_DELAY_MS;
     startKeepAlive();
+    sendExtensionHello();
     broadcastStatus({ connected: true });
   };
 
@@ -371,33 +426,44 @@ async function handleNavigate(args, session) {
     tab = await chrome.tabs.create({ url: 'about:blank', active: true });
     await setActiveTab(session, tab.id);
     await ensureNetworkCapture(session, { tabId: tab.id, auto: true });
-    await chrome.tabs.update(tab.id, { url, active: true });
-    tab = await chrome.tabs.get(tab.id);
+    tab = await updateTabAndWaitForLoad(tab.id, { url, active: true }, {
+      expectedUrl: url,
+      timeoutMs: args?.timeoutMs
+    });
   } else {
     const tabId = getActiveTabId(session);
     if (tabId) {
       await setActiveTab(session, tabId);
       await ensureNetworkCapture(session, { tabId, auto: true });
-      await chrome.tabs.update(tabId, { url, active: true });
-      tab = await chrome.tabs.get(tabId);
+      tab = await updateTabAndWaitForLoad(tabId, { url, active: true }, {
+        expectedUrl: url,
+        timeoutMs: args?.timeoutMs
+      });
     } else {
       tab = await chrome.tabs.create({ url: 'about:blank', active: true });
       await setActiveTab(session, tab.id);
       await ensureNetworkCapture(session, { tabId: tab.id, auto: true });
-      await chrome.tabs.update(tab.id, { url, active: true });
-      tab = await chrome.tabs.get(tab.id);
+      tab = await updateTabAndWaitForLoad(tab.id, { url, active: true }, {
+        expectedUrl: url,
+        timeoutMs: args?.timeoutMs
+      });
     }
   }
 
   await setActiveTab(session, tab.id);
 
-  // Wait for page load
-  await waitForTabLoad(tab.id);
+  const latestTab = tab.tab || tab;
+  const warnings = [];
+  if (!tab.complete) {
+    warnings.push(`Navigation did not reach tab status "complete" within ${tab.timeoutMs}ms; returning latest available tab metadata.`);
+  }
 
   return {
-    tabId: tab.id,
-    url: tab.url || url,
-    title: tab.title || '',
+    tabId: latestTab.id,
+    url: latestTab.url || url,
+    title: latestTab.title || '',
+    navigationComplete: tab.complete,
+    warnings,
     session,
     network: {
       autoStarted: true,
@@ -478,6 +544,7 @@ async function handleFill(args, session) {
   });
 
   const result = results[0]?.result;
+  if (result == null) throw new Error('Fill script returned no result');
   if (result?.error) throw new Error(result.error);
   return result;
 }
@@ -575,8 +642,8 @@ async function handleWaitFor(args, session) {
 async function handleFindTab(args, session) {
   const query = args || {};
   const tabs = await chrome.tabs.query({});
-  const urlNeedle = query.urlIncludes || query.urlContains;
-  const titleNeedle = query.titleIncludes || query.titleContains;
+  const urlNeedle = query.urlIncludes;
+  const titleNeedle = query.titleIncludes;
   const candidates = tabs.filter(tab => {
     if (query.tabId !== undefined && tab.id !== query.tabId) return false;
     if (urlNeedle && !(tab.url || '').includes(urlNeedle)) return false;
@@ -2058,6 +2125,7 @@ function performFill(selector, value, options = {}) {
   const commit = options?.commit || 'change';
   const focusBefore = localDescribeElement(document.activeElement);
   const beforeLength = String(el.value ?? el.textContent ?? '').length;
+  const warnings = [];
 
   // Scroll into view and focus
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
@@ -2084,36 +2152,57 @@ function performFill(selector, value, options = {}) {
     }
     dispatchInput(el, 'insertText', isSensitiveElement(el) ? null : String(value));
     commitFill(el, commit);
-    return { filled: true, mode: 'contenteditable', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.textContent || '') };
+    return { filled: true, mode: 'contenteditable', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.textContent || ''), warnings: warnings.length ? warnings : undefined };
   }
 
   if (tag === 'input' || tag === 'textarea') {
-    // Use native setter to trigger React/Vue bindings
-    const nativeSetter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype, 'value'
-    )?.set || Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype, 'value'
-    )?.set;
+    // Use the element's own native setter to trigger React/Vue bindings.
+    // Input and textarea value setters are not interchangeable in all browsers.
+    const proto = tag === 'input' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+    const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
 
     const nextValue = clear ? value : `${el.value || ''}${value}`;
-    if (nativeSetter) {
-      if (clear) nativeSetter.call(el, '');
-      nativeSetter.call(el, nextValue);
-    } else {
+    try {
+      if (nativeSetter) {
+        if (clear) nativeSetter.call(el, '');
+        nativeSetter.call(el, nextValue);
+      } else {
+        if (clear) el.value = '';
+        el.value = nextValue;
+        warnings.push('Native value setter was unavailable; used direct assignment.');
+      }
+    } catch (err) {
       if (clear) el.value = '';
       el.value = nextValue;
+      warnings.push(`Native value setter failed; used direct assignment (${err?.name || 'Error'}).`);
+    }
+
+    if (String(el.value ?? '') !== String(nextValue ?? '')) {
+      return {
+        error: `Fill verification failed: expected value length ${String(nextValue ?? '').length}, got ${String(el.value ?? '').length}`,
+        selector,
+        target: localDescribeElement(el),
+        strategyUsed: options?.strategy || 'native_setter',
+        clear,
+        commit,
+        focusBefore,
+        focusAfter: localDescribeElement(document.activeElement),
+        before: { length: beforeLength },
+        after: valueSummary(el, el.value),
+        warnings: warnings.length ? warnings : undefined
+      };
     }
 
     dispatchInput(el, 'insertText', isSensitiveElement(el) ? null : String(value));
     commitFill(el, commit);
-    return { filled: true, mode: 'value', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value) };
+    return { filled: true, mode: 'value', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value), warnings: warnings.length ? warnings : undefined };
   }
 
   // For select elements
   if (tag === 'select') {
     el.value = value;
     commitFill(el, commit);
-    return { filled: true, mode: 'select', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value) };
+    return { filled: true, mode: 'select', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value), warnings: warnings.length ? warnings : undefined };
   }
 
   // Fallback for other elements
@@ -2122,7 +2211,7 @@ function performFill(selector, value, options = {}) {
     el.value = clear ? value : `${el.value || ''}${value}`;
     dispatchInput(el, 'insertText', isSensitiveElement(el) ? null : String(value));
     commitFill(el, commit);
-    return { filled: true, mode: 'value', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value) };
+    return { filled: true, mode: 'value', strategyUsed: options?.strategy || 'native_setter', selector, target: localDescribeElement(el), clear, commit, focusBefore, focusAfter: localDescribeElement(document.activeElement), before: { length: beforeLength }, after: valueSummary(el, el.value), warnings: warnings.length ? warnings : undefined };
   }
 
   return { error: `Cannot fill element type: ${tag}` };
@@ -2426,23 +2515,79 @@ function findElement(selector) {
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-function waitForTabLoad(tabId) {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      chrome.tabs.onUpdated.removeListener(listener);
-      resolve(); // resolve anyway
-    }, 15000);
+function getNavigationTimeoutMs(timeoutMs) {
+  return Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(timeoutMs, 60000) : 15000;
+}
 
-    const listener = (updatedTabId, changeInfo) => {
-      if (updatedTabId === tabId && changeInfo.status === 'complete') {
-        clearTimeout(timeout);
-        chrome.tabs.onUpdated.removeListener(listener);
-        resolve();
+function isNavigationCompletionCandidate(tab, options = {}) {
+  const { expectedUrl = null, previousUrl = null, sawLoading = false } = options;
+  const currentUrl = tab?.url || '';
+  if (!tab || tab.status !== 'complete') return false;
+  if (!currentUrl || currentUrl === 'about:blank') return false;
+  if (sawLoading) return true;
+  if (!expectedUrl) return true;
+  if (currentUrl !== previousUrl) return true;
+  return false;
+}
+
+async function updateTabAndWaitForLoad(tabId, updateProperties, options = {}) {
+  const timeoutMs = getNavigationTimeoutMs(options.timeoutMs);
+  const expectedUrl = options.expectedUrl || updateProperties?.url || null;
+  const previousTab = await chrome.tabs.get(tabId).catch(() => null);
+  const previousUrl = previousTab?.url || null;
+  let latestTab = previousTab || { id: tabId };
+  let sawLoading = false;
+  let settled = false;
+  let timeout = null;
+  let listener = null;
+  let settleLoad = null;
+
+  const finish = (result) => {
+    if (settled) return;
+    settled = true;
+    if (timeout) clearTimeout(timeout);
+    if (listener) chrome.tabs.onUpdated.removeListener(listener);
+    settleLoad(result);
+  };
+
+  const loadPromise = new Promise((resolve) => {
+    settleLoad = resolve;
+    listener = (updatedTabId, changeInfo, updatedTab) => {
+      if (updatedTabId !== tabId) return;
+      if (updatedTab) latestTab = updatedTab;
+      if (changeInfo.status === 'loading') sawLoading = true;
+      if (changeInfo.status === 'complete' && isNavigationCompletionCandidate(latestTab, {
+        expectedUrl,
+        previousUrl,
+        sawLoading
+      })) {
+        finish({ complete: true, timedOut: false, timeoutMs });
       }
     };
-
     chrome.tabs.onUpdated.addListener(listener);
+    timeout = setTimeout(() => {
+      finish({ complete: false, timedOut: true, timeoutMs });
+    }, timeoutMs);
   });
+
+  try {
+    latestTab = await chrome.tabs.update(tabId, updateProperties);
+    if (isNavigationCompletionCandidate(latestTab, { expectedUrl, previousUrl, sawLoading })) {
+      finish({ complete: true, timedOut: false, timeoutMs });
+    }
+  } catch (error) {
+    finish({ complete: false, timedOut: false, timeoutMs });
+    throw error;
+  }
+
+  const load = await loadPromise;
+  latestTab = await chrome.tabs.get(tabId).catch(() => latestTab);
+  return {
+    ...load,
+    id: latestTab?.id || tabId,
+    tab: latestTab || { id: tabId },
+    previousUrl
+  };
 }
 
 function broadcastStatus(status) {

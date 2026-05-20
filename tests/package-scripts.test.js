@@ -48,3 +48,11 @@ test('screenshot helper is syntactically valid and handles artifact-backed respo
   assert.match(source, /artifacts\[0\]\.path/);
   assert.match(source, /cp "\$ARTIFACT_PATH" "\$OUTPUT_PATH"/);
 });
+
+test('build script emits sanitized extension build metadata', () => {
+  const source = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'scripts', 'build.js'), 'utf8');
+  assert.match(source, /browser-control-build\.json/);
+  assert.match(source, /sourceCommit/);
+  assert.match(source, /sourceDirty/);
+  assert.doesNotMatch(source, /process\.cwd\(\).*browser-control-build/);
+});

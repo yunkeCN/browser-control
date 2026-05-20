@@ -72,11 +72,27 @@ check_extension() {
 import json,sys
 try:
   d=json.load(open('$prefs'))
-  ext=d.get('extensions',{}).get('settings',{}).get('$CHROME_EXTENSION_ID',{})
+  settings=d.get('extensions',{}).get('settings',{})
+  ext=settings.get('$CHROME_EXTENSION_ID')
+  ext_id='$CHROME_EXTENSION_ID'
+  matched_by='configured-id'
+  if not ext:
+    for candidate_id,candidate in settings.items():
+      manifest=candidate.get('manifest',{})
+      name=(manifest.get('name') or manifest.get('short_name') or '')
+      p=str(candidate.get('path') or '')
+      if 'Browser Control' in name or 'browser-control' in p.lower():
+        ext=candidate
+        ext_id=candidate_id
+        matched_by='manifest-or-path'
+        break
   if not ext:
     sys.exit(1)
   print(json.dumps({
     'installed': True,
+    'extensionId': ext_id,
+    'configuredExtensionId': '$CHROME_EXTENSION_ID',
+    'matchedBy': matched_by,
     'state': ext.get('state'),
     'path': ext.get('path'),
     'manifest': ext.get('manifest',{}).get('name'),
@@ -110,13 +126,13 @@ if [[ -z "$EXT_DATA" ]]; then
 fi
 
 if $JSON_OUTPUT; then
-  echo "$EXT_DATA" | jq --arg id "$CHROME_EXTENSION_ID" --arg profile "$PROFILE_DIR" \
-    '{extensionId: $id, profilePath: $profile} + .'
+  echo "$EXT_DATA" | jq --arg profile "$PROFILE_DIR" \
+    '{profilePath: $profile} + .'
 else
   echo "Browser Control Extension Check"
   echo "====================================="
   echo "Profile: $CHROME_USER_DATA/$PROFILE_DIR"
-  echo "Extension ID: $CHROME_EXTENSION_ID"
+  echo "Extension ID: $(echo "$EXT_DATA" | jq -r '.extensionId // "unknown"')"
   echo "Installed: YES"
   echo "State: $(echo "$EXT_DATA" | jq -r '.state // "unknown"')"
   echo "Version: $(echo "$EXT_DATA" | jq -r '.version // "unknown"')"

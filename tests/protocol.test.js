@@ -62,6 +62,29 @@ test('protocol keeps action strategy diagnostics args backward compatible', () =
   assert.deepEqual(COMMANDS.press.strategies, ['auto', 'cdp_keyboard', 'dom_keyboard']);
 });
 
+test('protocol docs and TypeScript contracts expose action observe options and navigate result shape', () => {
+  const root = path.resolve(__dirname, '..');
+  const contracts = fs.readFileSync(path.join(root, 'contracts.ts'), 'utf8');
+  const api = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'references', 'api.md'), 'utf8');
+
+  for (const option of ['strategy', 'force', 'button', 'clickCount', 'modifiers', 'expectChange', 'observe']) {
+    assert.match(contracts, new RegExp(`click: \\{[^}]*${option}`, 's'));
+  }
+  for (const option of ['strategy', 'clear', 'commit', 'expectChange', 'observe']) {
+    assert.match(contracts, new RegExp(`fill: \\{[^}]*${option}`, 's'));
+  }
+  for (const option of ['strategy', 'modifiers', 'expectChange', 'observe']) {
+    assert.match(contracts, new RegExp(`press: \\{[^}]*${option}`, 's'));
+  }
+  assert.match(contracts, /export interface ObserveOptions/);
+  assert.match(contracts, /export interface NavigateResult/);
+  assert.match(contracts, /navigationComplete:\s*boolean/);
+  assert.match(api, /Stable response fields:/);
+  assert.doesNotMatch(contracts, /urlContains|titleContains/);
+  assert.doesNotMatch(api, /urlContains|titleContains/);
+  assert.match(api, /intentionally loose/);
+});
+
 test('protocol rejects invalid commands and missing required args with stable error codes', () => {
   assert.throws(() => validateRequest(normalizeRequest({ command: 'bogus' })), err => err instanceof ProtocolError && err.code === 'UNKNOWN_COMMAND');
   assert.throws(() => validateRequest(normalizeRequest({ command: 'navigate', args: {} })), err => err instanceof ProtocolError && err.code === 'VALIDATION_ERROR');

@@ -50,13 +50,27 @@ test('fixture E2E: daemon validates commands and dispatches through extension We
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   t.after(() => ws.close());
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+  ws.send(JSON.stringify({
+    type: 'hello',
+    data: {
+      layer: 'extension',
+      version: 'fixture-extension',
+      protocolVersion: '2026-05-19',
+      build: { channel: 'source' },
+      capabilities: ['navigateFinalMetadata', 'observe_start', 'observe_diff', 'network']
+    }
+  }));
+  await new Promise(resolve => setTimeout(resolve, 25));
+  const status = await request('GET', '/status');
+  assert.equal(status.json.runtime.extension.version, 'fixture-extension');
+  assert.ok(status.json.runtime.extension.capabilities.includes('navigateFinalMetadata'));
 
   ws.on('message', raw => {
     const msg = JSON.parse(raw.toString());
     if (msg.type !== 'command') return;
     const base = { session: msg.session, tabId: 101 };
     const dataByAction = {
-      navigate: { ...base, url: msg.args.url, title: 'Fixture' },
+      navigate: { ...base, url: msg.args.url, title: 'Fixture', navigationComplete: true, warnings: [] },
       snapshot: { ...base, totalElements: 2, elements: [{ id: '@e1', tag: 'input', attributes: { type: 'text' } }] },
       select_option: { ...base, selected: true, value: [msg.args.value] },
       set_checked: { ...base, checked: msg.args.checked },
@@ -75,6 +89,10 @@ test('fixture E2E: daemon validates commands and dispatches through extension We
   assert.equal(navigate.json.ok, true);
   assert.equal(navigate.json.command, 'navigate');
   assert.equal(navigate.json.backend, 'extension');
+  assert.equal(navigate.json.data.url, 'http://fixture.local');
+  assert.notEqual(navigate.json.data.url, 'about:blank');
+  assert.equal(navigate.json.data.navigationComplete, true);
+  assert.deepEqual(navigate.json.data.warnings, []);
 
   const invalid = await request('POST', '/command', { command: 'navigate', args: {}, session: 'fixture' });
   assert.equal(invalid.status, 400);

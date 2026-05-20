@@ -14,6 +14,14 @@ Confirm all three layers:
 2. Chrome is installed and running.
 3. The Browser Control extension is loaded and connected.
 
+`doctor --json` also includes layered runtime diagnostics:
+
+- CLI expected protocol/runtime schema and capabilities.
+- Daemon version, runtime schema, and daemon-owned capabilities such as `actionObservation`.
+- Extension version/build/channel and browser-side capabilities when the connected extension sends hello metadata.
+
+If health/status lacks runtime fields, the CLI reports that the daemon may be old; run `browser-control restart`. If the extension is connected but has no runtime metadata, reload the unpacked extension. Ordinary legacy commands remain allowed unless a command requests a definitely unsupported feature such as action observation without extension observation primitives.
+
 ## Daemon is not reachable
 
 Run:
@@ -36,6 +44,16 @@ If a stale PID is reported, rerun `start`; the CLI cleans stale Browser Control 
 5. Re-run `doctor --json` and confirm `extension_connected` is true.
 
 During development the source path is usually `<repo>/extension`. After a build, use `<repo>/dist/extension`.
+
+## Source/dist reload matrix
+
+| Symptom or edit | Action |
+| --- | --- |
+| `doctor --json` says daemon shape may be old | Run `node skills/browser-control/scripts/browser-control.js restart`. |
+| Chrome loads `<repo>/dist/extension` and source extension files changed | Run `npm run build`, then reload the extension in `chrome://extensions`. |
+| Chrome loads `<repo>/extension` and `service-worker.js` or `manifest.json` changed | Reload the extension in `chrome://extensions`. |
+| `content.js` changed | Reload the extension and refresh target pages so the content script reinjects. |
+| `expectChange`/`observe` says observation primitives are unsupported | Reload the extension from the current source/dist path, then rerun `doctor --json`. |
 
 ## Command times out
 

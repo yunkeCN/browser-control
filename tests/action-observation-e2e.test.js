@@ -86,6 +86,7 @@ test('action expectChange attaches observation deltas and warns on no-delta acti
   assert.equal(changed.json.ok, true);
   assert.deepEqual(changed.json.data.actionObservation.textDiff.addedText, ['Drawer opened']);
   assert.deepEqual(changed.json.data.actionObservation.warnings, []);
+  assert.match(changed.json.diagnostics.warnings.join(' '), /runtime metadata/);
 
   const noDelta = await request('POST', '/command', {
     command: 'fill',
@@ -96,6 +97,24 @@ test('action expectChange attaches observation deltas and warns on no-delta acti
   assert.equal(noDelta.json.ok, true);
   assert.match(noDelta.json.data.actionObservation.summary, /No added or removed visible text/);
   assert.match(noDelta.json.data.actionObservation.warnings.join(' '), /expectChange/);
+
+  ws.send(JSON.stringify({
+    type: 'hello',
+    data: {
+      layer: 'extension',
+      version: 'legacy-fixture',
+      capabilities: ['network']
+    }
+  }));
+  await new Promise(resolve => setTimeout(resolve, 25));
+  const unsupported = await request('POST', '/command', {
+    command: 'click',
+    args: { selector: '@e3', expectChange: true, observe: { includeNetwork: false, waitMs: 0 } },
+    session: 'action-observe'
+  });
+  assert.equal(unsupported.status, 502);
+  assert.equal(unsupported.json.error.code, 'UNSUPPORTED');
+  assert.match(unsupported.json.error.message, /observation primitives/);
 });
 
 function observation(texts) {

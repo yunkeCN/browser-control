@@ -36,8 +36,46 @@ test('auto action strategies fall back visibly while explicit CDP strategies ret
   assert.match(serviceWorker, /recoverable:\s*true/);
 });
 
-test('find_tab accepts documented Includes aliases and legacy Contains aliases', () => {
-  assert.match(serviceWorker, /const urlNeedle = query\.urlIncludes \|\| query\.urlContains/);
-  assert.match(serviceWorker, /const titleNeedle = query\.titleIncludes \|\| query\.titleContains/);
+test('find_tab accepts only current Includes filters for new-project protocol clarity', () => {
+  assert.match(serviceWorker, /const urlNeedle = query\.urlIncludes/);
+  assert.match(serviceWorker, /const titleNeedle = query\.titleIncludes/);
+  assert.doesNotMatch(serviceWorker, /urlContains|titleContains/);
   assert.match(serviceWorker, /query\.active !== undefined/);
+});
+
+test('navigate preserves early network capture but returns final metadata diagnostics', () => {
+  assert.match(serviceWorker, /chrome\.tabs\.create\(\{\s*url:\s*'about:blank'/);
+  assert.match(serviceWorker, /ensureNetworkCapture\(session,\s*\{\s*tabId:\s*tab\.id,\s*auto:\s*true\s*\}\)/);
+  assert.match(serviceWorker, /tab = await updateTabAndWaitForLoad\(tab\.id/);
+  assert.match(serviceWorker, /function isNavigationCompletionCandidate/);
+  assert.match(serviceWorker, /currentUrl === 'about:blank'/);
+  assert.doesNotMatch(serviceWorker, /current\.origin === expected\.origin/);
+  assert.match(serviceWorker, /const latestTab = tab\.tab \|\| tab/);
+  assert.match(serviceWorker, /navigationComplete:\s*tab\.complete/);
+  assert.match(serviceWorker, /warnings/);
+  assert.match(serviceWorker, /finish\(\{\s*complete:\s*false,\s*timedOut:\s*true/);
+  assert.match(serviceWorker, /url:\s*latestTab\.url \|\| url/);
+});
+
+test('navigate load wait arms tab update listener before issuing navigation', () => {
+  const helperStart = serviceWorker.indexOf('async function updateTabAndWaitForLoad');
+  assert.notEqual(helperStart, -1);
+  const helper = serviceWorker.slice(helperStart, serviceWorker.indexOf('function broadcastStatus', helperStart));
+  assert.ok(helper.indexOf('chrome.tabs.onUpdated.addListener(listener)') < helper.indexOf('await chrome.tabs.update(tabId, updateProperties)'));
+  assert.match(helper, /previousUrl/);
+  assert.match(helper, /sawLoading/);
+  assert.match(serviceWorker, /if \(sawLoading\) return true/);
+  assert.match(serviceWorker, /if \(currentUrl !== previousUrl\) return true/);
+});
+
+test('extension announces runtime metadata and browser-side capabilities', () => {
+  assert.match(serviceWorker, /const EXTENSION_CAPABILITIES = \[/);
+  assert.match(serviceWorker, /'navigateFinalMetadata'/);
+  assert.match(serviceWorker, /'observe_start'/);
+  assert.match(serviceWorker, /'observe_diff'/);
+  assert.match(serviceWorker, /async function getExtensionRuntimeMetadata/);
+  assert.match(serviceWorker, /extensionRuntimeMetadata/);
+  assert.match(serviceWorker, /browser-control-build\.json/);
+  assert.match(serviceWorker, /type:\s*'hello'/);
+  assert.match(serviceWorker, /sendExtensionHello\(\)/);
 });

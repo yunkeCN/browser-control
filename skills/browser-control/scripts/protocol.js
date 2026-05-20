@@ -1,6 +1,36 @@
 'use strict';
 
 const PROTOCOL_VERSION = '2026-05-19';
+const RUNTIME_SCHEMA_VERSION = '2026-05-20';
+
+const CLI_CAPABILITIES = [
+  'commandEnvelope',
+  'doctorRuntimeDiagnostics',
+  'staleDaemonShapeDiagnostics',
+  'actionObservationRequest',
+  'navigateFinalMetadata'
+];
+
+const DAEMON_CAPABILITIES = [
+  'healthStatusRuntimeMetadata',
+  'extensionHelloStorage',
+  'actionObservation',
+  'observe_start',
+  'observe_diff',
+  'artifactStore',
+  'navigateFinalMetadataPassthrough'
+];
+
+const EXTENSION_CAPABILITY_HINTS = [
+  'navigateFinalMetadata',
+  'observe_capture',
+  'observe_start',
+  'observe_diff',
+  'network',
+  'cdpMouse',
+  'cdpKeyboard',
+  'domPointer'
+];
 
 const COMMANDS = {
   navigate: { required: ['url'] },
@@ -194,6 +224,10 @@ function mapNetworkCommand(command, args) {
 
 module.exports = {
   PROTOCOL_VERSION,
+  RUNTIME_SCHEMA_VERSION,
+  CLI_CAPABILITIES,
+  DAEMON_CAPABILITIES,
+  EXTENSION_CAPABILITY_HINTS,
   COMMANDS,
   ProtocolError,
   normalizeCommand,

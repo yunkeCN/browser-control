@@ -10,6 +10,14 @@
 
 Override host and port with `BROWSER_CONTROL_HOST` and `BROWSER_CONTROL_PORT`. Override artifact output with `BROWSER_CONTROL_ARTIFACT_DIR`.
 
+`GET /health`, `GET /status`, and `doctor --json` expose layered runtime metadata when available:
+
+- CLI expected protocol/runtime schema and CLI-known capabilities.
+- Daemon version, runtime schema, and daemon-owned capabilities such as `actionObservation`.
+- Extension manifest/build metadata and browser-side capabilities such as `navigateFinalMetadata`, observation primitives, CDP input, and DOM pointer fallback.
+
+Missing legacy extension metadata is a warning rather than a global command blocker. A command fails with `UNSUPPORTED` only when it explicitly requests a feature that the connected runtime metadata shows is unavailable, for example `expectChange`/`observe` without extension observation primitives.
+
 ## CLI
 
 Use the bundled CLI from the skill package:
@@ -94,6 +102,14 @@ Open a URL in a new or existing tab.
 
 Arguments: `url` required, optional `newTab`, optional `tabId`.
 
+Stable response fields:
+
+- `url`: latest post-load tab URL available to the extension. Normal completed navigations should not return the pre-navigation `about:blank` URL.
+- `title`: latest post-load tab title available to the extension.
+- `navigationComplete`: `true` when Chrome reported tab load completion before timeout; `false` for degraded/timeout responses.
+- `warnings`: actionable warnings, including navigation timeout/degraded metadata notes.
+- `network`: API-focused network capture diagnostics. Browser Control intentionally creates an `about:blank` tab first for new navigations so network capture can attach before target page requests begin.
+
 ### `find_tab`
 
 Find an existing tab by URL, title, or active state.
@@ -162,6 +178,8 @@ Press diagnostics may include key/code/modifier data, focused target before and 
 ### Action observation options
 
 `click`, `fill`, and `press` can request action-coupled observation with `expectChange` and `observe`. When enabled, Browser Control may capture a pre-action baseline and a post-action diff. The returned `actionObservation` summarizes visible text and optional network changes. A no-delta result is a warning for the agent to inspect with `snapshot` or `observe_diff` before repeating the action.
+
+`observe` options are intentionally small and stable: optional `baselineId`, `includeNetwork`, `waitMs`, and the `observe_diff` caps such as `maxAdded`, `maxRemoved`, and `maxSummaryChars`. Command result shapes for browser actions remain intentionally loose because pages and fallback strategies produce dynamic diagnostics; stable fields are the result envelope, documented action diagnostics, and optional `actionObservation`.
 
 ### `select_option`
 

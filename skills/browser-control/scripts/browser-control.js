@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
+const {
+  PROTOCOL_VERSION,
+  RUNTIME_SCHEMA_VERSION,
+  CLI_CAPABILITIES
+} = require('./protocol');
 
 const BROWSER_CONTROL_HOME = process.env.BROWSER_CONTROL_HOME || path.join(os.homedir(), '.browser-control');
 const LOG_DIR = BROWSER_CONTROL_HOME;
@@ -17,6 +22,9 @@ const HOST = process.env.BROWSER_CONTROL_HOST || '127.0.0.1';
 const PORT = Number(process.env.BROWSER_CONTROL_PORT || 10087);
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const EXTENSION_DIR = path.join(REPO_ROOT, 'dist', 'extension');
+const SOURCE_EXTENSION_DIR = path.join(REPO_ROOT, 'extension');
+const CHROME_EXTENSION_ID = process.env.CODEX_CHROME_EXTENSION_ID || 'jfmjfhklogoienhpfnppmbcbjfjnkonk';
+const CHROME_USER_DATA = process.env.CODEX_CHROME_USER_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome');
 
 function wantsJson(args) { return args.includes('--json'); }
 function printJson(data) { console.log(JSON.stringify(data, null, 2)); }
@@ -78,6 +86,126 @@ async function statusData() {
 function isBrowserControlResponse(response) {
   const data = response && response.data;
   return Boolean(response && response.status === 200 && data && (data.running === true || data.status === 'ok') && data.version);
+}
+
+function readJsonFile(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function realPathMaybe(file) {
+  try { return fs.realpathSync(file); } catch { return file || null; }
+}
+
+function findChromeProfile(userData = CHROME_USER_DATA) {
+  const localState = readJsonFile(path.join(userData, 'Local State'));
+  const candidates = [];
+  const profile = localState?.profile || {};
+  if (profile.last_used) candidates.push(profile.last_used);
+  if (Array.isArray(profile.last_active_profiles)) candidates.push(...profile.last_active_profiles);
+  candidates.push('Default');
+  try {
+    for (const entry of fs.readdirSync(userData, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^Profile\b/.test(entry.name)) candidates.push(entry.name);
+    }
+  } catch {}
+  for (const name of [...new Set(candidates)]) {
+    const profilePath = path.join(userData, name);
+    if (fs.existsSync(path.join(profilePath, 'Preferences')) || fs.existsSync(path.join(profilePath, 'Secure Preferences'))) {
+      return { name, path: profilePath };
+    }
+  }
+  return { name: 'Default', path: path.join(userData, 'Default') };
+}
+
+function loadedFromKind(loadedPath) {
+  const loaded = realPathMaybe(loadedPath);
+  const source = realPathMaybe(SOURCE_EXTENSION_DIR);
+  const dist = realPathMaybe(EXTENSION_DIR);
+  if (!loaded) return 'unknown';
+  if (loaded === source || loaded?.startsWith(`${source}${path.sep}`)) return 'source';
+  if (loaded === dist || loaded?.startsWith(`${dist}${path.sep}`)) return 'dist';
+  return 'other';
+}
+
+function extensionSettingMatches(ext) {
+  const manifestName = ext?.manifest?.name || ext?.manifest?.short_name || '';
+  const extPath = ext?.path || '';
+  return /Browser Control/i.test(manifestName) || /browser-control/i.test(String(extPath));
+}
+
+function extensionRecord(extensionId, ext, profile, file) {
+  let loadedPath = ext.path || null;
+  if (loadedPath && !path.isAbsolute(loadedPath)) loadedPath = path.resolve(profile.path, loadedPath);
+  return {
+    extensionId,
+    profileName: profile.name,
+    profilePath: profile.path,
+    preferencesFile: file,
+    installed: true,
+    state: ext.state ?? null,
+    loadedPath,
+    loadedFrom: loadedFromKind(loadedPath),
+    manifestName: ext.manifest?.name || null,
+    manifestVersion: ext.manifest?.version || null
+  };
+}
+
+function detectLoadedExtension() {
+  const profile = findChromeProfile();
+  const files = ['Secure Preferences', 'Preferences'].map(name => path.join(profile.path, name));
+  const fallbackMatches = [];
+  for (const file of files) {
+    const data = readJsonFile(file);
+    const settings = data?.extensions?.settings || {};
+    const ext = settings[CHROME_EXTENSION_ID];
+    if (ext) return extensionRecord(CHROME_EXTENSION_ID, ext, profile, file);
+    for (const [extensionId, candidate] of Object.entries(settings)) {
+      if (extensionSettingMatches(candidate)) fallbackMatches.push(extensionRecord(extensionId, candidate, profile, file));
+    }
+  }
+  if (fallbackMatches.length) {
+    return {
+      ...fallbackMatches[0],
+      matchedBy: 'manifest-or-path',
+      configuredExtensionId: CHROME_EXTENSION_ID
+    };
+  }
+  return {
+    extensionId: CHROME_EXTENSION_ID,
+    profileName: profile.name,
+    profilePath: profile.path,
+    installed: false,
+    loadedPath: null,
+    loadedFrom: 'unknown'
+  };
+}
+
+function cliRuntimeMetadata() {
+  let packageVersion = null;
+  try { packageVersion = require(path.join(REPO_ROOT, 'package.json')).version; } catch {}
+  return {
+    layer: 'cli',
+    version: packageVersion,
+    protocolVersion: PROTOCOL_VERSION,
+    runtimeSchemaVersion: RUNTIME_SCHEMA_VERSION,
+    capabilities: CLI_CAPABILITIES,
+    expectedDaemonFields: ['runtime', 'runtimeSchemaVersion', 'capabilities'],
+    expectedExtensionFields: ['version', 'capabilities', 'build']
+  };
+}
+
+function buildRuntimeWarnings(daemon) {
+  const warnings = [];
+  if (daemon.reachable && !daemon.runtimeSchemaVersion && !daemon.runtime) {
+    warnings.push('Daemon health/status shape lacks runtime metadata; daemon may be old. Run: browser-control restart');
+  }
+  if (daemon.reachable && Array.isArray(daemon.capabilities) && !daemon.capabilities.includes('actionObservation')) {
+    warnings.push('Daemon capabilities do not include actionObservation; expectChange/observe may be unsupported. Run: browser-control restart');
+  }
+  if (daemon.extension_connected && !daemon.runtime?.extension) {
+    warnings.push('Connected extension has not sent runtime metadata; reload the extension from the current source/dist path for full diagnostics.');
+  }
+  return warnings;
 }
 
 function removeStalePidFile(pid) {
@@ -203,6 +331,9 @@ async function showStatus(json = false) {
   console.log(`PID:             ${data.pid}`);
   console.log(`Uptime:          ${Math.floor(data.uptime_seconds || 0)}s`);
   console.log(`Extension:       ${data.extension_connected ? 'connected' : 'disconnected'}`);
+  if (data.runtimeSchemaVersion) console.log(`Runtime schema:  ${data.runtimeSchemaVersion}`);
+  if (data.runtime?.extension?.version) console.log(`Ext version:     ${data.runtime.extension.version}`);
+  for (const warning of data.warnings || []) console.log(`Warning:         ${warning}`);
   console.log(`Active Sessions: ${data.sessions?.length || 0}`);
   console.log(`Artifact dir:    ${data.artifactDir || 'n/a'}`);
   console.log(`Log file:        ${data.logFile || LOG_FILE}`);
@@ -234,12 +365,35 @@ function findChrome() {
 async function diagnose(kind, json = false) {
   const daemon = await statusData();
   const chromePath = findChrome();
-  const sourceExtension = path.join(REPO_ROOT, 'extension');
-  const extensionSource = fs.existsSync(path.join(sourceExtension, 'manifest.json')) ? sourceExtension : null;
-  const data = { ok: Boolean(daemon.reachable && daemon.extension_connected), platform: process.platform, daemon, chrome: { installed: !!chromePath, path: chromePath }, extension: { sourcePath: extensionSource, builtPath: fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : null, connected: !!daemon.extension_connected }, nextSteps: [] };
+  const extensionSource = fs.existsSync(path.join(SOURCE_EXTENSION_DIR, 'manifest.json')) ? SOURCE_EXTENSION_DIR : null;
+  const loadedExtension = detectLoadedExtension();
+  const runtimeWarnings = buildRuntimeWarnings(daemon);
+  const data = {
+    ok: Boolean(daemon.reachable && daemon.extension_connected),
+    platform: process.platform,
+    cli: cliRuntimeMetadata(),
+    daemon,
+    chrome: { installed: !!chromePath, path: chromePath },
+    extension: {
+      sourcePath: extensionSource,
+      builtPath: fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : null,
+      connected: !!daemon.extension_connected,
+      loaded: loadedExtension,
+      runtime: daemon.runtime?.extension || null
+    },
+    runtimeDiagnostics: {
+      schemaVersion: RUNTIME_SCHEMA_VERSION,
+      warnings: runtimeWarnings
+    },
+    nextSteps: []
+  };
   if (!daemon.reachable) data.nextSteps.push('Run: browser-control start');
   if (!chromePath) data.nextSteps.push('Install Google Chrome or Chromium');
+  if (runtimeWarnings.length) data.nextSteps.push(...runtimeWarnings);
   if (!daemon.extension_connected) data.nextSteps.push(`Load extension from ${data.extension.builtPath || extensionSource || '<repo>/extension'} in chrome://extensions`);
+  if (loadedExtension.loadedFrom === 'dist') data.nextSteps.push('Chrome appears to load dist/extension: run npm run build after source changes, then reload the extension in chrome://extensions.');
+  if (loadedExtension.loadedFrom === 'source') data.nextSteps.push('Chrome appears to load extension/: reload the extension after service-worker/manifest changes; refresh pages after content-script changes.');
+  if (daemon.reachable && runtimeWarnings.some(w => /daemon may be old|Run: browser-control restart/i.test(w))) data.nextSteps.push('Run: browser-control restart');
   if (kind && kind !== 'all') {
     const subset = kind === 'daemon' ? { daemon: data.daemon } : kind === 'chrome' ? { chrome: data.chrome } : kind === 'extension' ? { extension: data.extension, nextSteps: data.nextSteps } : data;
     if (json) return printJson(subset);
@@ -249,7 +403,7 @@ async function diagnose(kind, json = false) {
   console.log(JSON.stringify(data, null, 2));
 }
 function usage() {
-  console.log(`Browser Control CLI\n\nUsage: browser-control <command> [options]\n\nCommands:\n  status [--json]           Show daemon status\n  doctor [--json]           Run cross-platform daemon/chrome/extension diagnostics\n  diagnose <target> [--json] Diagnose daemon, chrome, or extension\n  start [--json]            Start the daemon\n  stop [--json]             Stop the daemon\n  restart                   Restart the daemon\n  logs [-n N] [-f]          Show recent logs\n  command <name> [options]  Send a browser command envelope to /command\n  e2e --help                Show live E2E handoff instructions\n\nBrowser command options:\n  --session <name>          Session name (default: default)\n  --args <json>             Command args as JSON object (default: {})\n  --timeout-ms <ms>         Command timeout in milliseconds (default: 30000)\n  --id <id>                 Request id (default: generated)\n  --version <version>       Protocol version (default: 2026-05-19)\n\nDaemon URL: http://${HOST}:${PORT}\nWebSocket:  ws://${HOST}:${PORT}/ws\nLog dir:    ${LOG_DIR}`);
+  console.log(`Browser Control CLI\n\nUsage: browser-control <command> [options]\n\nCommands:\n  status [--json]           Show daemon status\n  doctor [--json]           Run cross-platform daemon/chrome/extension diagnostics\n  diagnose <target> [--json] Diagnose daemon, chrome, or extension\n  start [--json]            Start the daemon\n  stop [--json]             Stop the daemon\n  restart                   Restart the daemon\n  logs [-n N] [-f]          Show recent logs\n  command <name> [options]  Send a browser command envelope to /command\n  e2e --help                Show live E2E handoff instructions\n\nBrowser command options:\n  --session <name>          Session name (default: default)\n  --args <json>             Command args as JSON object (default: {})\n  --timeout-ms <ms>         Command timeout in milliseconds (default: 30000)\n  --id <id>                 Request id (default: generated)\n  --version <version>       Protocol version (default: ${PROTOCOL_VERSION})\n\nDaemon URL: http://${HOST}:${PORT}\nWebSocket:  ws://${HOST}:${PORT}/ws\nLog dir:    ${LOG_DIR}`);
 }
 
 function parseBrowserCommandArgs(argv) {
@@ -258,7 +412,7 @@ function parseBrowserCommandArgs(argv) {
     session: 'default',
     args: {},
     timeoutMs: 30000,
-    version: '2026-05-19',
+    version: PROTOCOL_VERSION,
     id: `cli-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   };
   if (!parsed.command || parsed.command.startsWith('-')) throw new Error('command requires a browser command name');
@@ -311,7 +465,12 @@ async function main() {
     case 'restart': await stopDaemon(false); await new Promise(r => setTimeout(r, 1000)); process.exit(await startDaemon(false) ? 0 : 1); break;
     case 'logs': { let n = 100, follow = false; for (let i=1;i<args.length;i++){ if(args[i]==='-n') n=parseInt(args[++i],10)||100; if(args[i]==='-f') follow=true; } return showLogs(n, follow); }
     case 'command': process.exit(await executeBrowserCommand(args.slice(1)) ? 0 : 1); break;
-    case 'e2e': console.log(`Live E2E: build first, run browser-control start, load extension from ${fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : path.join(REPO_ROOT, 'extension')} in chrome://extensions, then run npm run e2e:live.`); return;
+    case 'e2e': {
+      const loaded = detectLoadedExtension();
+      const pathHint = loaded.loadedPath ? ` Loaded path: ${loaded.loadedPath}.` : '';
+      console.log(`Live E2E: build first if Chrome loads dist/extension, run browser-control start, load extension from ${fs.existsSync(EXTENSION_DIR) ? EXTENSION_DIR : SOURCE_EXTENSION_DIR} in chrome://extensions, reload it, then run npm run e2e:live.${pathHint}`);
+      return;
+    }
     default: console.error(`Unknown command: ${command}`); usage(); process.exit(2);
   }
 }

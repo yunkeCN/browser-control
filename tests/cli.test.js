@@ -4,6 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
 const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const cli = path.join(__dirname, '..', 'skills', 'browser-control', 'scripts', 'browser-control.js');
@@ -44,7 +46,46 @@ test('doctor --json returns daemon/chrome/extension sections', () => {
   assert.ok(parsed.daemon);
   assert.ok(parsed.chrome);
   assert.ok(parsed.extension);
+  assert.ok(parsed.cli);
+  assert.ok(parsed.runtimeDiagnostics);
   assert.equal(typeof parsed.ok, 'boolean');
+});
+
+test('doctor warns when reachable daemon has old health/status shape', async (t) => {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/status') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ running: true, version: '0.0.legacy', extension_connected: true }));
+      return;
+    }
+    res.writeHead(404, { 'content-type': 'application/json' });
+    res.end('{}');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-chrome-profile-'));
+  const profile = path.join(userData, 'Default');
+  fs.mkdirSync(profile, { recursive: true });
+  fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ profile: { last_used: 'Default' } }));
+  fs.writeFileSync(path.join(profile, 'Secure Preferences'), JSON.stringify({
+    extensions: {
+      settings: {
+        lalpaaopaejaejbchhlfggfnlafkcldd: {
+          state: 1,
+          path: path.join(path.resolve(__dirname, '..'), 'dist', 'extension'),
+          manifest: { name: 'Browser Control', version: '1.0.0' }
+        }
+      }
+    }
+  }));
+  const result = await spawnCli(['doctor', '--json'], { BROWSER_CONTROL_PORT: String(server.address().port), CODEX_CHROME_USER_DATA_DIR: userData });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const parsed = JSON.parse(result.stdout);
+  assert.match(parsed.runtimeDiagnostics.warnings.join(' '), /daemon may be old/i);
+  assert.match(parsed.nextSteps.join(' '), /browser-control restart/);
+  assert.equal(parsed.extension.loaded.extensionId, 'lalpaaopaejaejbchhlfggfnlafkcldd');
+  assert.equal(parsed.extension.loaded.loadedFrom, 'dist');
+  assert.equal(parsed.extension.loaded.matchedBy, 'manifest-or-path');
 });
 
 test('command helper posts a typed envelope to /command', async (t) => {

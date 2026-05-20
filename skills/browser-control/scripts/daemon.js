@@ -7,9 +7,20 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { WebSocketServer } = require('ws');
-const { normalizeRequest, validateRequest, protocolErrorFrom, createResultEnvelope, mapNetworkCommand } = require('./protocol');
+const {
+  normalizeRequest,
+  validateRequest,
+  protocolErrorFrom,
+  createResultEnvelope,
+  mapNetworkCommand,
+  ProtocolError,
+  PROTOCOL_VERSION,
+  RUNTIME_SCHEMA_VERSION,
+  DAEMON_CAPABILITIES
+} = require('./protocol');
 const { ArtifactStore, extractArtifacts } = require('./artifact-store');
 const os = require('node:os');
+const packageJson = require('./package.json');
 
 // ─── Configuration ───────────────────────────────────────────────────
 
@@ -93,7 +104,58 @@ function updateSessionActivity(name) {
 
 let extensionWs = null;
 let extensionConnected = false;
+let extensionRuntime = null;
 const pendingRequests = new Map(); // requestId -> { resolve, reject, timer, session }
+
+function daemonRuntimeMetadata() {
+  return {
+    layer: 'daemon',
+    version: packageJson.version,
+    protocolVersion: PROTOCOL_VERSION,
+    runtimeSchemaVersion: RUNTIME_SCHEMA_VERSION,
+    capabilities: DAEMON_CAPABILITIES
+  };
+}
+
+function runtimeMetadata() {
+  return {
+    schemaVersion: RUNTIME_SCHEMA_VERSION,
+    daemon: daemonRuntimeMetadata(),
+    extension: extensionRuntime
+  };
+}
+
+function capabilityWarnings() {
+  const warnings = [];
+  if (extensionConnected && !extensionRuntime) {
+    warnings.push('Connected extension has not sent runtime metadata; it may be an older source/dist build. Ordinary commands remain enabled, but reload the extension for full diagnostics.');
+  }
+  return warnings;
+}
+
+function extensionHasCapabilities(capabilities) {
+  if (!extensionRuntime) return null;
+  const available = new Set(Array.isArray(extensionRuntime.capabilities) ? extensionRuntime.capabilities : []);
+  return capabilities.every(capability => available.has(capability));
+}
+
+function ensureActionObservationSupported(request) {
+  if (!actionObservationRequested(request)) return;
+  if (!DAEMON_CAPABILITIES.includes('actionObservation')) {
+    throw new ProtocolError('UNSUPPORTED', 'This daemon does not support actionObservation; run browser-control restart after upgrading.', {
+      requested: 'actionObservation',
+      nextSteps: ['Restart Browser Control daemon with: browser-control restart']
+    });
+  }
+  const supported = extensionHasCapabilities(['observe_start', 'observe_diff']);
+  if (supported === false) {
+    throw new ProtocolError('UNSUPPORTED', 'Connected extension metadata does not advertise observation primitives required for expectChange/observe.', {
+      requested: ['expectChange', 'observe'],
+      extensionCapabilities: extensionRuntime.capabilities || [],
+      nextSteps: ['Reload the Browser Control extension from the current source/dist path, then rerun doctor --json.']
+    });
+  }
+}
 
 function setExtensionConnection(ws) {
   extensionWs = ws;
@@ -113,6 +175,7 @@ function setExtensionConnection(ws) {
   ws.on('close', () => {
     extensionWs = null;
     extensionConnected = false;
+    extensionRuntime = null;
     log('info', 'Extension disconnected');
 
     // Reject all pending requests
@@ -132,6 +195,18 @@ function setExtensionConnection(ws) {
 
 function handleExtensionMessage(msg) {
   const { type, requestId, data, error } = msg;
+
+  if (type === 'hello' || type === 'status') {
+    extensionRuntime = {
+      ...(data && typeof data === 'object' ? data : {}),
+      receivedAt: new Date().toISOString()
+    };
+    log('info', 'Extension runtime metadata received', {
+      version: extensionRuntime.version,
+      capabilities: extensionRuntime.capabilities
+    });
+    return;
+  }
 
   if (type === 'response' && requestId !== undefined) {
     const pending = pendingRequests.get(requestId);
@@ -579,6 +654,7 @@ async function handleCommand(req, res) {
 
   try {
     log('info', `Command: ${request.command}`, { session: request.session, args: Object.keys(request.args) });
+    ensureActionObservationSupported(request);
     if (request.command === 'observe_start' || request.command === 'observe_diff') {
       const observed = request.command === 'observe_start'
         ? await handleObserveStart(request)
@@ -590,7 +666,7 @@ async function handleCommand(req, res) {
         tab,
         data: observed.data,
         artifacts: observed.artifacts,
-        diagnostics: { extensionConnected, pendingRequests: pendingRequests.size }
+        diagnostics: { extensionConnected, pendingRequests: pendingRequests.size, runtime: runtimeMetadata(), warnings: capabilityWarnings() }
       }));
     }
     const observedAction = actionObservationRequested(request)
@@ -612,7 +688,7 @@ async function handleCommand(req, res) {
       tab,
       data,
       artifacts,
-      diagnostics: { extensionConnected, pendingRequests: pendingRequests.size }
+      diagnostics: { extensionConnected, pendingRequests: pendingRequests.size, runtime: runtimeMetadata(), warnings: capabilityWarnings() }
     }));
   } catch (err) {
     const error = protocolErrorFrom(err);
@@ -622,7 +698,7 @@ async function handleCommand(req, res) {
       ok: false,
       startedAt,
       error: { code: error.code, message: error.message, retryable: error.retryable, details: error.details },
-      diagnostics: { extensionConnected, pendingRequests: pendingRequests.size }
+      diagnostics: { extensionConnected, pendingRequests: pendingRequests.size, runtime: runtimeMetadata(), warnings: capabilityWarnings() }
     }));
   }
 }
@@ -633,7 +709,12 @@ async function handleHealth(req, res) {
     status: 'ok',
     running: true,
     port: CONFIG.port,
-    version: require('./package.json').version,
+    version: packageJson.version,
+    protocolVersion: PROTOCOL_VERSION,
+    runtimeSchemaVersion: RUNTIME_SCHEMA_VERSION,
+    capabilities: DAEMON_CAPABILITIES,
+    runtime: runtimeMetadata(),
+    warnings: capabilityWarnings(),
     extensionConnected,
     extension_connected: extensionConnected,
     artifactDir: CONFIG.artifactDir,
@@ -648,7 +729,12 @@ async function handleStatus(req, res) {
   const result = {
     running: true,
     port: CONFIG.port,
-    version: require('./package.json').version,
+    version: packageJson.version,
+    protocolVersion: PROTOCOL_VERSION,
+    runtimeSchemaVersion: RUNTIME_SCHEMA_VERSION,
+    capabilities: DAEMON_CAPABILITIES,
+    runtime: runtimeMetadata(),
+    warnings: capabilityWarnings(),
     extension_connected: extensionConnected,
     uptime_seconds: Math.floor(process.uptime()),
     sessions: [...sessions.entries()].map(([name, s]) => ({

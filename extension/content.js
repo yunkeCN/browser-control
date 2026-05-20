@@ -447,6 +447,7 @@ function performFill(selector, value, options = {}) {
   const commit = options?.commit || 'change';
   const beforeLength = String(el.value ?? el.textContent ?? '').length;
   const sensitive = isSensitiveFillElement(el);
+  const warnings = [];
 
   function summary(rawValue) {
     return {
@@ -494,8 +495,43 @@ function performFill(selector, value, options = {}) {
       focusBefore,
       focusAfter: describeElement(document.activeElement),
       before: { length: beforeLength },
-      after: summary(rawValue)
+      after: summary(rawValue),
+      warnings: warnings.length ? warnings : undefined
     };
+  }
+
+  function setInputLikeValue(nextValue) {
+    const proto = tag === 'input' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+    const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    try {
+      if (nativeSetter) {
+        if (clear) nativeSetter.call(el, '');
+        nativeSetter.call(el, nextValue);
+      } else {
+        if (clear) el.value = '';
+        el.value = nextValue;
+        warnings.push('Native value setter was unavailable; used direct assignment.');
+      }
+    } catch (err) {
+      if (clear) el.value = '';
+      el.value = nextValue;
+      warnings.push(`Native value setter failed; used direct assignment (${err?.name || 'Error'}).`);
+    }
+
+    if (String(el.value ?? '') !== String(nextValue ?? '')) {
+      return {
+        error: `Fill verification failed: expected value length ${String(nextValue ?? '').length}, got ${String(el.value ?? '').length}`,
+        selector,
+        target: describeElement(el),
+        strategyUsed: options?.strategy || 'native_setter',
+        clear,
+        commit,
+        before: { length: beforeLength },
+        after: summary(el.value),
+        warnings: warnings.length ? warnings : undefined
+      };
+    }
+    return null;
   }
 
   if (isContentEditable) {
@@ -527,18 +563,11 @@ function performFill(selector, value, options = {}) {
   }
 
   if (tag === 'input' || tag === 'textarea') {
-    // Use both native setter and event for framework compatibility
-    const proto = tag === 'input' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-    const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value');
-
+    // Use the element's own native setter plus events for framework compatibility.
+    // Input and textarea setters are not interchangeable in all browsers.
     const nextValue = clear ? value : `${el.value || ''}${value}`;
-    if (nativeSetter?.set) {
-      if (clear) nativeSetter.set.call(el, '');
-      nativeSetter.set.call(el, nextValue);
-    } else {
-      if (clear) el.value = '';
-      el.value = nextValue;
-    }
+    const verificationError = setInputLikeValue(nextValue);
+    if (verificationError) return verificationError;
 
     dispatchInput('insertText', sensitive ? null : String(value));
     commitValue();

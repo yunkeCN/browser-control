@@ -32,6 +32,9 @@ test('daemon exposes health and validates command envelopes without extension', 
   const health = await waitHealth();
   assert.equal(health.status, 200);
   assert.equal(health.data.running, true);
+  assert.equal(health.data.runtimeSchemaVersion, '2026-05-20');
+  assert.ok(health.data.capabilities.includes('actionObservation'));
+  assert.equal(health.data.runtime.daemon.layer, 'daemon');
   const invalid = await request('POST', '/command', { command: 'click', args: {}, id: 'bad' });
   assert.equal(invalid.status, 400);
   assert.equal(invalid.data.ok, false);
