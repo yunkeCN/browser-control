@@ -10,10 +10,6 @@ const { WebSocketServer } = require('ws');
 const { normalizeRequest, validateRequest, protocolErrorFrom, createResultEnvelope, mapNetworkCommand } = require('./protocol');
 const { ArtifactStore, extractArtifacts } = require('./artifact-store');
 
-function packageVersion() {
-  try { return require('../../../package.json').version; } catch { return '0.0.0'; }
-}
-
 // ─── Configuration ───────────────────────────────────────────────────
 
 const CONFIG = {
@@ -263,7 +259,7 @@ async function handleHealth(req, res) {
     status: 'ok',
     running: true,
     port: CONFIG.port,
-    version: packageVersion(),
+    version: require('./package.json').version,
     extensionConnected,
     extension_connected: extensionConnected,
     artifactDir: CONFIG.artifactDir,
@@ -278,7 +274,7 @@ async function handleStatus(req, res) {
   const result = {
     running: true,
     port: CONFIG.port,
-    version: packageVersion(),
+    version: require('./package.json').version,
     extension_connected: extensionConnected,
     uptime_seconds: Math.floor(process.uptime()),
     sessions: [...sessions.entries()].map(([name, s]) => ({
@@ -333,7 +329,7 @@ const server = http.createServer((req, res) => {
   if (method === 'GET' && parsedUrl.pathname === '/') {
     return sendJson(res, 200, {
       name: 'Browser Control Daemon',
-      version: packageVersion(),
+      version: require('./package.json').version,
       endpoints: {
         'POST /command': 'Execute a browser command',
         'GET /health': 'Health check',
@@ -427,19 +423,20 @@ process.on('unhandledRejection', (reason) => {
   log('error', 'Unhandled rejection', { error: reason?.message || String(reason) });
 });
 
-// Start server
+
 server.on('error', (err) => {
-  const code = err && err.code ? err.code : 'LISTEN_ERROR';
+  const code = err && err.code;
   const message = code === 'EADDRINUSE'
     ? `Port ${CONFIG.port} is already in use`
     : code === 'EACCES'
-      ? `Permission denied listening on ${CONFIG.host}:${CONFIG.port}`
-      : `Daemon listen failed: ${err.message}`;
-  log('error', message, { code, host: CONFIG.host, port: CONFIG.port });
-  try { removePidFile(); } catch {}
-  process.exit(code === 'EADDRINUSE' ? 98 : 1);
+      ? `No permission to listen on ${CONFIG.host}:${CONFIG.port}`
+      : err.message;
+  log('error', 'Daemon listen failed', { code, error: message, host: CONFIG.host, port: CONFIG.port });
+  removePidFile();
+  process.exit(1);
 });
 
+// Start server
 server.listen(CONFIG.port, CONFIG.host, () => {
   writePidFile();
   log('info', `Daemon listening on http://${CONFIG.host}:${CONFIG.port}`);
