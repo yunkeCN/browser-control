@@ -23,7 +23,7 @@ node skills/browser-control/scripts/browser-control.js start --json
 node skills/browser-control/scripts/browser-control.js logs -n 100
 ```
 
-If startup reports that another service owns the port, either stop that service or set a free `BROWSER_CONTROL_PORT` for both daemon and extension configuration.
+If JSON reports `PORT_IN_USE_BY_OTHER`, set `BROWSER_CONTROL_PORT` to a free port or stop the other service. Stale PID files in the Browser Control config directory are cleaned automatically when HTTP is not reachable and the process is gone.
 
 If a stale PID is reported, rerun `start`; the CLI cleans stale Browser Control PID state before spawning a new daemon.
 
@@ -57,7 +57,7 @@ Use helper scripts instead of embedding base64 in the conversation:
 
 ```bash
 bash scripts/health-check.sh --json
-bash ././scripts/screenshot helper -p
+the bundled screenshot helper -p
 ```
 
 Artifacts are written under `~/.browser-control/artifacts` unless `BROWSER_CONTROL_ARTIFACT_DIR` is set.

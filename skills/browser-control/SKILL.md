@@ -31,7 +31,7 @@ If Chrome is not connected, load the extension directory reported by `node scrip
 - `node scripts/browser-control.js status [--json]` reports daemon, extension, sessions, and artifact directory state.
 - `node scripts/browser-control.js doctor [--json]` diagnoses daemon, Chrome, and extension setup.
 - `node scripts/browser-control.js stop [--json]` stops the daemon when it owns the PID file.
-- `bash ././scripts/screenshot helper` captures a screenshot and prints the saved file path.
+- `the bundled screenshot helper` captures a screenshot and prints the saved file path.
 - `bash scripts/session-cleanup.sh --dry-run` reviews idle sessions before closing them.
 
 1. Start or reuse the singleton daemon: `node scripts/browser-control.js start --json`.
