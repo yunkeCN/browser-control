@@ -1,0 +1,65 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  COMMANDS,
+  normalizeRequest,
+  validateRequest,
+  createResultEnvelope,
+  mapNetworkCommand,
+  ProtocolError
+} = require('../daemon/protocol');
+const { ArtifactStore, extractArtifacts } = require('../daemon/artifact-store');
+
+test('protocol validates all supported command envelopes', () => {
+  for (const command of Object.keys(COMMANDS)) {
+    const args = {};
+    for (const field of COMMANDS[command].required) {
+      args[field] = field === 'files' ? ['fixture.txt'] : field === 'checked' ? true : `${field}-value`;
+    }
+    const req = validateRequest(normalizeRequest({ command, args, session: 's1' }));
+    assert.equal(req.command, command);
+    assert.equal(req.session, 's1');
+  }
+});
+
+test('protocol rejects invalid commands and missing required args with stable error codes', () => {
+  assert.throws(() => validateRequest(normalizeRequest({ command: 'bogus' })), err => err instanceof ProtocolError && err.code === 'UNKNOWN_COMMAND');
+  assert.throws(() => validateRequest(normalizeRequest({ command: 'navigate', args: {} })), err => err instanceof ProtocolError && err.code === 'VALIDATION_ERROR');
+});
+
+test('result envelope contains stable agent-facing metadata', () => {
+  const req = validateRequest(normalizeRequest({ action: 'saveAsPdf', session: 's2' }));
+  const envelope = createResultEnvelope(req, {
+    ok: true,
+    startedAt: '2026-05-19T00:00:00.000Z',
+    endedAt: '2026-05-19T00:00:01.000Z',
+    data: { artifact: { path: '/tmp/page.pdf' } },
+    artifacts: [{ kind: 'pdf', path: '/tmp/page.pdf' }],
+    diagnostics: { extensionConnected: true }
+  });
+  assert.equal(envelope.command, 'save_as_pdf');
+  assert.equal(envelope.backend, 'extension');
+  assert.equal(envelope.durationMs, 1000);
+  assert.equal(envelope.artifacts[0].kind, 'pdf');
+  assert.equal(envelope.error, null);
+});
+
+test('network aliases map to extension network command shape', () => {
+  assert.deepEqual(mapNetworkCommand('network_start', { filter: '/api' }), { command: 'network', args: { filter: '/api', cmd: 'start' } });
+  assert.deepEqual(mapNetworkCommand('network_stop', {}), { command: 'network', args: { cmd: 'stop' } });
+});
+
+test('artifact store persists raw outputs and returns metadata without base64 payload', () => {
+  const store = new ArtifactStore(fs.mkdtempSync(path.join(os.tmpdir(), 'ab-artifacts-')));
+  const encoded = Buffer.from('pdf-body').toString('base64');
+  const { data, artifacts } = extractArtifacts('save_as_pdf', { format: 'pdf', data: encoded, fileName: 'fixture.pdf' }, store);
+  assert.equal(artifacts.length, 1);
+  assert.equal(artifacts[0].mimeType, 'application/pdf');
+  assert.ok(fs.existsSync(artifacts[0].path));
+  assert.equal(data.data, undefined);
+});

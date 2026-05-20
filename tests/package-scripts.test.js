@@ -1,0 +1,21 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+
+test('root package exposes required verification scripts', () => {
+  const pkg = require(path.join(root, 'package.json'));
+  for (const script of ['typecheck', 'test', 'build', 'lint', 'e2e:fixture', 'e2e:live']) {
+    assert.equal(typeof pkg.scripts[script], 'string', `${script} script is required`);
+  }
+});
+
+test('fixture E2E script exists and is runnable without Chrome extension', () => {
+  const result = spawnSync(process.execPath, [path.join(root, 'tests', 'fixture-e2e.test.js')], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /fixture e2e ok/);
+});

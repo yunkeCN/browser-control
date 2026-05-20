@@ -1,0 +1,28 @@
+{
+  "name": "browser-control",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Local Chrome browser control bridge for AI agents.",
+  "type": "commonjs",
+  "bin": {
+    "browser-control": "./daemon/cli.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 daemon/tests/*.test.js tests/*.test.js",
+    "build": "node scripts/build.js",
+    "lint": "node scripts/lint.js",
+    "e2e:fixture": "node tests/fixture-e2e.test.js",
+    "e2e:live": "bash tests/e2e-test.sh"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}
