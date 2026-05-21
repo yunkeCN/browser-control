@@ -1,0 +1,4 @@
+include:
+  - project: 'ai/ci-templates'
+    ref: master
+    file: '/trigger-website.yml'
