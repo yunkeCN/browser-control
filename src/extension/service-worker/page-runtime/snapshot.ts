@@ -1,0 +1,122 @@
+// ─── Content script functions (serialized for executeScript) ─────────
+
+export function getAccessibilitySnapshot() {
+  // Build a simplified accessibility tree
+  function buildA11yTree(node, depth = 0, maxDepth = 20) {
+    if (depth > maxDepth) return null;
+
+    const elements = [];
+    const walker = document.createTreeWalker(
+      node,
+      NodeFilter.SHOW_ELEMENT,
+      {
+        acceptNode: (el) => {
+          const element = el as Element;
+          // Only include visible, interactable elements
+          const rect = element.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return NodeFilter.FILTER_SKIP;
+          const style = window.getComputedStyle(element);
+          if (style.display === 'none' || style.visibility === 'hidden') return NodeFilter.FILTER_SKIP;
+
+          const tag = element.tagName.toLowerCase();
+          const interactiveTags = ['a', 'button', 'input', 'select', 'textarea', 'form',
+            'img', 'video', 'audio', 'iframe', 'details', 'summary', 'option', 'label'];
+          const hasClickHandler = (element as HTMLElement).onclick || element.getAttribute('onclick');
+          const isContent = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'div', 'li',
+            'td', 'th', 'pre', 'code', 'blockquote'].includes(tag);
+
+          if (interactiveTags.includes(tag) || hasClickHandler || isContent) {
+            return NodeFilter.FILTER_ACCEPT;
+          }
+          return NodeFilter.FILTER_SKIP;
+        }
+      }
+    );
+
+    let lastId = 0;
+    const result = [];
+
+    while (walker.nextNode()) {
+      const el = walker.currentNode as any;
+      const id = `@e${++lastId}`;
+
+      // Tag element so @e references can be resolved later by findElement
+      el.setAttribute('data-agent-id', id);
+
+      const tag = el.tagName.toLowerCase();
+      const rect = el.getBoundingClientRect();
+      const style = window.getComputedStyle(el);
+      const aria = {
+        role: el.getAttribute('role') || el.getAttribute('aria-role') || inferRole(el),
+        name: el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') ||
+              el.getAttribute('title') || el.getAttribute('alt') || el.getAttribute('placeholder') || '',
+        description: el.getAttribute('aria-description') || ''
+      };
+
+      // Generate CSS selector
+      let cssSelector = tag;
+      if (el.id) cssSelector = `#${CSS.escape(el.id)}`;
+      else if (el.className && typeof el.className === 'string') {
+        const cls = el.className.trim().split(/\s+/).slice(0, 2).map(c => CSS.escape(c)).join('.');
+        if (cls) cssSelector = `${tag}.${cls}`;
+      }
+
+      result.push({
+        id,
+        tag,
+        role: aria.role,
+        name: aria.name || getVisibleText(el)?.substring(0, 100) || '',
+        description: aria.description,
+        cssSelector,
+        testId: el.getAttribute('data-testid') || el.getAttribute('data-test-id') || null,
+        href: el.getAttribute('href') || null,
+        visibleText: getVisibleText(el)?.substring(0, 200) || null,
+        boundingBox: {
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        },
+        enabled: !el.disabled,
+        visible: style.display !== 'none' && style.visibility !== 'hidden',
+        attributes: {
+          type: el.getAttribute('type') || null,
+          value: el.tagName === 'INPUT' ? el.value?.substring(0, 100) : null,
+          checked: el.checked || null,
+          placeholder: el.getAttribute('placeholder') || null
+        }
+      });
+    }
+
+    return result;
+  }
+
+  function inferRole(el) {
+    const tag = el.tagName.toLowerCase();
+    const type = el.getAttribute('type');
+    const roleMap = {
+      a: 'link', button: 'button', input: type === 'checkbox' ? 'checkbox' :
+        type === 'radio' ? 'radio' : type === 'submit' ? 'button' : 'textbox',
+      select: 'combobox', textarea: 'textbox', img: 'img',
+      h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading',
+      nav: 'navigation', main: 'main', form: 'form',
+      table: 'table', li: 'listitem', ul: 'list', ol: 'list',
+      video: 'video', audio: 'audio'
+    };
+    return roleMap[tag] || 'generic';
+  }
+
+  function getVisibleText(el) {
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el.value || el.placeholder || '';
+    if (el.tagName === 'IMG') return el.alt || '';
+    const text = el.textContent?.trim();
+    if (text && text.length < 500) return text;
+    return el.innerText?.trim()?.substring(0, 200) || '';
+  }
+
+  return {
+    elements: buildA11yTree(document.body),
+    url: window.location.href,
+    title: document.title
+  };
+}

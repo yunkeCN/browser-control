@@ -15,14 +15,14 @@ test('fill action exposes clear commit diagnostics and sensitive value redaction
     assert.match(source, /function performFill\(selector, value, options = \{\}\)/);
     assert.match(source, /options\?\.clear !== false/);
     assert.match(source, /collapse\(false\)/);
-    assert.match(source, /options\?\.commit \|\| 'change'/);
+    assert.match(source, /options\?\.commit \|\| ['"]change['"]/);
     assert.match(source, /beforeinput/);
-    assert.match(source, /commit === 'blur'/);
-    assert.match(source, /commit === 'enter'/);
+    assert.match(source, /commit\w* === ['\"]blur['\"]/);
+    assert.match(source, /commit\w* === ['\"]enter['\"]/);
     assert.match(source, /redacted/);
     assert.match(source, /password\|passwd\|token\|secret/);
     assert.match(source, /strategyUsed/);
-    assert.match(source, /tag === 'input' \? HTMLInputElement\.prototype : HTMLTextAreaElement\.prototype/);
+    assert.match(source, /tag === ['"]input['"] \? HTMLInputElement\.prototype : HTMLTextAreaElement\.prototype/);
     assert.match(source, /Fill verification failed/);
   }
 });
@@ -53,7 +53,7 @@ test('service-worker fill returns an error when the value did not stick', () => 
 test('press action reports strategy focus key code and modifier diagnostics', () => {
   for (const source of [content, serviceWorker]) {
     assert.match(source, /function performPress\(key, selector, options = \{\}\)/);
-    assert.match(source, /strategyUsed:\s*options\?\.strategy \|\| 'dom_keyboard'/);
+    assert.match(source, /strategyUsed:\s*options\?\.strategy \|\| ['"]dom_keyboard['"]/);
     assert.match(source, /focusBefore/);
     assert.match(source, /focusAfter/);
     assert.match(source, /modifiers/);
@@ -73,9 +73,17 @@ function loadServiceWorkerPerformFill(document) {
 function extractFunction(source, name) {
   const start = source.indexOf(`function ${name}(`);
   assert.notEqual(start, -1, `${name} source should exist`);
-  const nextFunction = source.indexOf('\nfunction ', start + 1);
-  assert.notEqual(nextFunction, -1, `next function after ${name} should exist`);
-  return source.slice(start, nextFunction).trim();
+  const signatureMatch = new RegExp(`function\\s+${name}\\s*\\([^]*?\\)\\s*\\{`).exec(source.slice(start));
+  assert.notEqual(signatureMatch, null, `${name} signature should include a body`);
+  const bodyStart = start + signatureMatch[0].length - 1;
+  let depth = 0;
+  for (let index = bodyStart; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '{') depth += 1;
+    if (char === '}') depth -= 1;
+    if (depth === 0) return source.slice(start, index + 1).trim();
+  }
+  assert.fail(`${name} body should end`);
 }
 
 function createVmContext(document) {

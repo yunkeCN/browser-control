@@ -94,7 +94,7 @@ test('wait_for docs and protocol expose text semantics', () => {
 });
 
 test('service-worker wait_for handler passes text into page wait runtime', () => {
-  assert.match(serviceWorkerSource, /const \{ selector, text, state = 'visible', timeoutMs = 5000, expression \} = args \|\| \{\};/);
+  assert.match(serviceWorkerSource, /const \{ selector, text, state = ['"]visible['"], timeoutMs = (5000|5e3), expression \} = args \|\| \{\};/);
   assert.match(serviceWorkerSource, /args: \[\{ selector, text, state, timeoutMs, expression \}\]/);
   assert.match(serviceWorkerSource, /Wait script returned no result/);
 });
@@ -113,9 +113,17 @@ function loadPerformWaitFor(runtime, document) {
 function extractFunction(source, name) {
   const start = source.indexOf(`function ${name}(`);
   assert.notEqual(start, -1, `${name} source should exist`);
-  const nextFunction = source.indexOf('\nfunction ', start + 1);
-  assert.notEqual(nextFunction, -1, `next function after ${name} should exist`);
-  return source.slice(start, nextFunction).trim();
+  const signatureMatch = new RegExp(`function\\s+${name}\\s*\\([^]*?\\)\\s*\\{`).exec(source.slice(start));
+  assert.notEqual(signatureMatch, null, `${name} signature should include a body`);
+  const bodyStart = start + signatureMatch[0].length - 1;
+  let depth = 0;
+  for (let index = bodyStart; index < source.length; index += 1) {
+    const char = source[index];
+    if (char === '{') depth += 1;
+    if (char === '}') depth -= 1;
+    if (depth === 0) return source.slice(start, index + 1).trim();
+  }
+  assert.fail(`${name} body should end`);
 }
 
 function createVmContext(document) {

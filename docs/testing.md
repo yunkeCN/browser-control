@@ -3,6 +3,7 @@
 发布前需要执行的检查：
 
 ```bash
+npm run build
 npm run typecheck
 npm run lint
 npm test
@@ -11,21 +12,21 @@ npm run e2e:fixture
 
 自动化测试覆盖协议校验、产物输出行为、daemon 健康检查、单例 daemon 启动、安装器行为、校验失败和后端不可用映射。
 
-`npm run e2e:fixture` 会启动一个模拟的扩展 WebSocket 客户端，在不依赖 Chrome 的情况下验证 daemon command envelope、产物剥离和扩展传输路径。
+`npm run build` 会从 `src/extension/` 生成可加载的 `extension/` 目录；`npm run e2e:fixture` 会启动一个模拟的扩展 WebSocket 客户端，在不依赖 Chrome 的情况下验证 daemon command envelope、产物剥离和扩展传输路径。
 
 Live E2E 需要 Chrome 和扩展：
 
 ```text
-请在 chrome://extensions 中从 <repo>/extension 加载扩展，然后运行 npm run e2e:live。
+先运行 npm run build，然后在 chrome://extensions 中从 <repo>/extension 加载生成的扩展，再运行 npm run e2e:live。
 ```
 
-`doctor --json` 会尽量报告 Chrome 当前加载的 unpacked extension 路径。源码改动后，service worker 或 manifest 改动需要 Reload 扩展，`content.js` 改动后还要刷新目标页面。daemon/CLI 改动后运行 `browser-control restart`。
+`doctor --json` 会尽量报告 Chrome 当前加载的 unpacked extension 路径。扩展源码改动位于 `src/extension/`；先运行 `npm run build` 生成 `extension/`，然后 service worker 或 manifest 改动需要 Reload 扩展，content script 改动后还要刷新目标页面。daemon/CLI 改动后运行 `browser-control restart`。
 
 | 改动类型 | 必需动作 |
 | --- | --- |
 | daemon/CLI (`skills/browser-control/scripts/`) | `browser-control restart`。 |
-| extension service worker / manifest | Reload unpacked extension。 |
-| content script | Reload unpacked extension，并刷新已有页面。 |
+| `src/extension` 中的 service worker / manifest 源码 | `npm run build`，然后 Reload unpacked extension。 |
+| `src/extension` 中的 content script 源码 | `npm run build`，然后 Reload unpacked extension，并刷新已有页面。 |
 
 live 脚本会启动本地 fixture server，并覆盖导航、snapshot、fill、select、checkbox、keypress、wait、click、evaluate、screenshot 产物输出、在 Chrome debugger 权限可用时的 PDF 产物输出、network list/detail、直接下载、多标签 session 元数据和 session 清理。
 

@@ -10,10 +10,11 @@ const root = path.resolve(__dirname, '..');
 
 test('root package exposes required verification scripts', () => {
   const pkg = require(path.join(root, 'package.json'));
-  for (const script of ['typecheck', 'test', 'lint', 'e2e:fixture', 'e2e:live']) {
+  for (const script of ['build', 'build:extension', 'check:extension-build', 'typecheck', 'test', 'lint', 'e2e:fixture', 'e2e:live']) {
     assert.equal(typeof pkg.scripts[script], 'string', `${script} script is required`);
   }
-  assert.equal(pkg.scripts.build, undefined);
+  assert.match(pkg.scripts.build, /build:extension/);
+  assert.match(pkg.scripts['build:extension'], /scripts\/build-extension\.mjs/);
   assert.equal(pkg.bin['browser-control-install-skill'], './bin/browser-control-install-skill.js');
   assert.equal(pkg.bin['browser-control'], './skills/browser-control/scripts/browser-control.js');
 });
