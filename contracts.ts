@@ -80,6 +80,55 @@ export interface NavigateResult {
   };
 }
 
+export interface SnapshotElement {
+  id: string;
+  tag: string;
+  role: string;
+  name: string;
+  description: string;
+  cssSelector: string;
+  testId: string | null;
+  href: string | null;
+  visibleText: string | null;
+  boundingBox: { x: number; y: number; width: number; height: number };
+  enabled: boolean;
+  visible: boolean;
+  attributes: {
+    type: string | null;
+    value: string | null;
+    valueLength?: number | null;
+    checked: boolean | null;
+    placeholder: string | null;
+    redacted?: boolean | null;
+  };
+}
+
+export interface SnapshotResult {
+  schemaVersion: 2;
+  semantics: 'compact-dom-v2';
+  elements: SnapshotElement[];
+  url: string;
+  title: string;
+  stats: {
+    scanned: number;
+    matched: number;
+    returned: number;
+    truncated: boolean;
+  };
+  totalBeforeFilter: number;
+  returned: number;
+  truncated: boolean;
+  filters: {
+    maxDepth: number | null;
+    roles: string[] | null;
+    tags: string[] | null;
+    hasVisibleText: boolean;
+    textIncludes: string | null;
+    viewportOnly: boolean;
+    maxElements: number | null;
+  };
+}
+
 export type CommandName = keyof CommandArgs;
 
 export interface CommandEnvelope<C extends CommandName = CommandName> {

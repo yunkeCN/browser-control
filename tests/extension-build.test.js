@@ -153,6 +153,56 @@ test('generated executeScript page runtime functions are isolated VM-callable', 
   }
 });
 
+test('snapshot runtime emits compact schema, deterministic depth, direct text, and redacts sensitive values', async () => {
+  const source = read(extensionPath('service-worker.js'));
+  const fnSource = extractFunction(source, 'getAccessibilitySnapshot');
+  const sandbox = createSnapshotSandbox();
+  vm.createContext(sandbox);
+  const getSnapshot = vm.runInContext(`(${fnSource})`, sandbox);
+
+  const full = await getSnapshot({});
+  assert.equal(full.schemaVersion, 2);
+  assert.equal(full.semantics, 'compact-dom-v2');
+  assert.equal(full.filters.maxDepth, null);
+  assert.equal(full.stats.scanned >= 7, true);
+  assert.equal(full.stats.returned, full.elements.length);
+  assert.equal(full.totalBeforeFilter, full.stats.scanned);
+
+  const panel = full.elements.find(element => element.testId === 'panel');
+  assert.equal(panel.visibleText, 'Panel direct text');
+  assert.doesNotMatch(panel.visibleText || '', /Nested descendant text/);
+
+  const button = full.elements.find(element => element.tag === 'button');
+  assert.equal(button.name, 'Nested descendant text');
+  assert.equal(button.visibleText, 'Nested descendant text');
+  assert.match(button.id, /^@e\d+$/);
+
+  const token = full.elements.find(element => element.testId === 'token-input');
+  assert.equal(token.attributes.value, '[redacted]');
+  assert.equal(token.attributes.valueLength, 'super-secret-token'.length);
+  assert.equal(token.attributes.redacted, true);
+  assert.doesNotMatch(JSON.stringify(token), /super-secret-token/);
+
+  const shallow = await getSnapshot({ maxDepth: 1 });
+  assert.equal(shallow.elements.some(element => element.testId === 'panel'), true);
+  assert.equal(shallow.elements.some(element => element.tag === 'button'), false);
+
+  const buttons = await getSnapshot({ roles: ['button'], maxElements: 1 });
+  assert.equal(buttons.elements.length, 1);
+  assert.equal(buttons.stats.matched >= 1, true);
+  assert.equal(buttons.elements.every(element => element.role === 'button'), true);
+  assert.notEqual(buttons.elements[0].id, button.id);
+
+  const assignedIds = sandbox.document
+    .querySelectorAll('[data-agent-id^="@e"]')
+    .map(element => element.getAttribute('data-agent-id'));
+  assert.equal(new Set(assignedIds).size, assignedIds.length);
+  assert.equal(
+    sandbox.document.querySelector(`[data-agent-id="${buttons.elements[0].id}"]`),
+    sandbox.fixture.button
+  );
+});
+
 function createIsolatedPageSandbox() {
   class FakeEvent {
     constructor(type, init = {}) {
@@ -221,6 +271,149 @@ function createIsolatedPageSandbox() {
     HTMLTextAreaElement: class {},
     HTMLSelectElement: class {},
     setTimeout
+  };
+}
+
+function createSnapshotSandbox() {
+  class FakeElement {
+    constructor(tagName, attrs = {}, options = {}) {
+      this.nodeType = 1;
+      this.tagName = tagName.toUpperCase();
+      this.attrs = { ...attrs };
+      this.childNodes = [];
+      this.children = [];
+      this.parentElement = null;
+      this.value = options.value || '';
+      this.checked = options.checked || false;
+      this.disabled = options.disabled || false;
+      this.onclick = options.onclick || null;
+      this.rect = options.rect || { x: 0, y: 0, left: 0, top: 0, right: 120, bottom: 24, width: 120, height: 24 };
+      this.style = options.style || { display: 'block', visibility: 'visible' };
+      this.options = options.options || [];
+      this.selectedIndex = options.selectedIndex || 0;
+      if (options.text) this.childNodes.push({ nodeType: 3, textContent: options.text });
+      for (const child of options.children || []) this.appendChild(child);
+    }
+    get id() { return this.attrs.id || ''; }
+    get className() { return this.attrs.class || ''; }
+    get textContent() {
+      return this.childNodes.map(child => child.textContent || '').join('');
+    }
+    get innerText() {
+      return this.textContent;
+    }
+    get alt() {
+      return this.attrs.alt || '';
+    }
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
+    }
+    setAttribute(name, value) {
+      this.attrs[name] = String(value);
+    }
+    appendChild(child) {
+      child.parentElement = this;
+      this.children.push(child);
+      this.childNodes.push(child);
+    }
+    getBoundingClientRect() {
+      return this.rect;
+    }
+  }
+
+  const button = new FakeElement('button', {}, { text: 'Nested descendant text' });
+  const inline = new FakeElement('span', {}, { text: 'inline cell text' });
+  const cell = new FakeElement('td', { 'data-testid': 'cell' }, { text: 'Cell direct ', children: [inline] });
+  const tokenInput = new FakeElement('input', {
+    type: 'text',
+    name: 'api_token',
+    placeholder: 'Token',
+    'data-testid': 'token-input'
+  }, { value: 'super-secret-token' });
+  const panel = new FakeElement('div', { 'data-testid': 'panel' }, {
+    text: 'Panel direct text',
+    children: [button, cell, tokenInput]
+  });
+  const username = new FakeElement('input', {
+    type: 'text',
+    name: 'username',
+    placeholder: 'Username',
+    'data-testid': 'username-input'
+  }, { value: 'alice' });
+  const hidden = new FakeElement('div', { 'data-testid': 'offscreen' }, {
+    text: 'Offscreen',
+    rect: { x: 0, y: 900, left: 0, top: 900, right: 120, bottom: 924, width: 120, height: 24 }
+  });
+  const body = new FakeElement('body', {}, { children: [panel, username, hidden] });
+
+  function allElements() {
+    const nodes = [];
+    function visit(node) {
+      for (const child of node.children || []) {
+        nodes.push(child);
+        visit(child);
+      }
+    }
+    visit(body);
+    return nodes;
+  }
+
+  const document = {
+    title: 'Snapshot Fixture',
+    body,
+    querySelector(selector) {
+      if (!selector.startsWith('[data-agent-id="')) return null;
+      const id = selector.slice('[data-agent-id="'.length, -2);
+      return allElements().find(element => element.getAttribute('data-agent-id') === id) || null;
+    },
+    querySelectorAll(selector) {
+      if (selector !== '[data-agent-id^="@e"]') return [];
+      return allElements().filter(element => /^@e\d+$/.test(element.getAttribute('data-agent-id') || ''));
+    },
+    createTreeWalker(root, _show, filter) {
+      const nodes = [];
+      function visit(node) {
+        for (const child of node.children || []) {
+          const decision = filter.acceptNode(child);
+          if (decision === 1) {
+            nodes.push(child);
+            visit(child);
+          } else if (decision === 3) {
+            visit(child);
+          }
+        }
+      }
+      visit(root);
+      let index = -1;
+      return {
+        currentNode: null,
+        nextNode() {
+          index += 1;
+          if (index >= nodes.length) return false;
+          this.currentNode = nodes[index];
+          return true;
+        }
+      };
+    }
+  };
+
+  return {
+    document,
+    fixture: { button },
+    window: {
+      innerWidth: 800,
+      innerHeight: 600,
+      location: { href: 'https://example.test/snapshot' },
+      getComputedStyle: element => element.style
+    },
+    Node: { ELEMENT_NODE: 1, TEXT_NODE: 3 },
+    NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3 },
+    CSS: { escape: value => String(value) },
+    Array,
+    String,
+    Number,
+    RegExp,
+    Math
   };
 }
 

@@ -1,4 +1,10 @@
-// ─── Accessibility Tree Snapshot ─────────────────────────────────────
+// ─── Legacy Accessibility Tree Snapshot ──────────────────────────────
+//
+// The canonical command-path snapshot runtime lives in
+// src/extension/service-worker/page-runtime/snapshot.ts and is injected by the
+// service worker for the `snapshot` command. This content-script helper is kept
+// for legacy/debug surfaces only; keep externally documented snapshot semantics
+// aligned with the service-worker runtime.
 
 type SnapshotElement = Element & HTMLElement & HTMLInputElement & HTMLSelectElement;
 

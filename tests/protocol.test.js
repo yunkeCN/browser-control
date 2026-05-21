@@ -178,6 +178,10 @@ test('public docs and contracts stay aligned with current command argument surfa
   assert.match(api, /network_list`: list captured requests; optional args `filter`, `sinceTimestampMs`, and `limit`/);
   assert.match(contracts, /network_list:\s*\{[^}]*sinceTimestampMs\?:\s*number;[^}]*limit\?:\s*number/s);
   assert.match(recipes, /snapshot --session read-page --args '\{"hasVisibleText":true,"viewportOnly":true,"maxElements":120\}'/);
+  assert.match(api, /schemaVersion: 2/);
+  assert.match(api, /compact-dom-v2/);
+  assert.match(contracts, /interface SnapshotResult/);
+  assert.match(contracts, /semantics:\s*'compact-dom-v2'/);
   assert.doesNotMatch(api, /navigate[\s\S]{0,250}optional `tabId`/);
   assert.doesNotMatch(contracts, /navigate:\s*\{[^}]*tabId/s);
 });

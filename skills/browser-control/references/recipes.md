@@ -31,15 +31,16 @@ Use when the user asks you to inspect, summarize, or extract visible content fro
    ```bash
    node scripts/browser-control.js command navigate --session read-page --args '{"url":"https://example.com","newTab":true}'
    ```
-3. Capture page structure:
+3. Capture compact page structure for targets and layout context:
    ```bash
    node scripts/browser-control.js command snapshot --session read-page --args '{}'
    ```
-   For noisy pages, prefer snapshot filters before reading a full DOM snapshot:
+   For noisy pages, prefer snapshot filters before reading a broad structure snapshot:
    ```bash
    node scripts/browser-control.js command snapshot --session read-page --args '{"hasVisibleText":true,"viewportOnly":true,"maxElements":120}'
    ```
-4. If you only need visible text, use `get_text` instead of custom JavaScript:
+   Snapshot `schemaVersion:2` avoids repeating most parent container descendant text and redacts likely sensitive input values. It is still meant for interaction, not prose extraction.
+4. If you only need visible text, use `get_text` instead of custom JavaScript or a broad snapshot:
    ```bash
    node scripts/browser-control.js command get_text --session read-page --args '{"scope":"viewport","maxChars":4000}'
    ```

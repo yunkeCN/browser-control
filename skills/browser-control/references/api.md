@@ -123,9 +123,28 @@ Arguments: optional `urlIncludes`, `titleIncludes`, `active`, `tabId`, and `atta
 
 ### `snapshot`
 
-Return an accessibility/DOM snapshot containing visible text, roles, names, attributes, bounding boxes, CSS selectors, and stable `@e` references for the current page state.
+Return a compact accessibility/DOM snapshot for interaction and page structure. Snapshot is optimized for choosing actionable targets, not for dumping all page prose; use `get_text` when you mainly need readable page text.
 
-Arguments: optional `tabId`, `maxDepth`, `roles`, `tags`, `hasVisibleText`, `textIncludes`, `viewportOnly`, and `maxElements`. Filters reduce the returned element list and include `totalBeforeFilter`, `returned`, `truncated`, and `filters` metadata; defaults preserve the broad snapshot behavior.
+Arguments: optional `tabId`, `maxDepth`, `roles`, `tags`, `hasVisibleText`, `textIncludes`, `viewportOnly`, and `maxElements`.
+
+Response semantics:
+
+- `schemaVersion: 2` and `semantics: "compact-dom-v2"` identify the compact snapshot behavior.
+- `stats.scanned` counts candidate elements after cheap visibility/depth/tag/viewport pruning.
+- `stats.matched` counts elements matching role/text filters before `maxElements`.
+- `stats.returned` and `stats.truncated` describe the returned element list.
+- Legacy aliases `totalBeforeFilter`, `returned`, and `truncated` are preserved for compatibility.
+- `maxDepth` is enforced only when explicitly provided; omitting it preserves broad default element discovery for deeply nested SPA controls.
+- Generic containers prefer direct text instead of aggregating all descendant text, which reduces duplicated Ant Design/layout text. Interactive elements still preserve discoverable names/text for targeting.
+- Likely sensitive input values, such as password/token/secret/session/cookie/API-key fields, are redacted by default with `attributes.redacted:true` and optional `valueLength`.
+- `@e` references are scoped to the latest snapshot of the current document. Refresh the snapshot after navigation or significant DOM changes.
+
+Examples:
+
+```bash
+node skills/browser-control/scripts/browser-control.js command snapshot --session demo --args '{"viewportOnly":true,"hasVisibleText":true,"maxElements":120}'
+node skills/browser-control/scripts/browser-control.js command snapshot --session demo --args '{"roles":["button","link","textbox","combobox"],"viewportOnly":true}'
+```
 
 ### `click`
 

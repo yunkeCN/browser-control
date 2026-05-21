@@ -887,76 +887,82 @@
 
   // src/extension/service-worker/page-runtime/snapshot.ts
   function getAccessibilitySnapshot(options = {}) {
-    const maxDepthOption = Number.isFinite(options?.maxDepth) ? Math.max(0, Math.min(Number(options.maxDepth), 50)) : 20;
+    const maxDepthOption = Number.isFinite(options?.maxDepth) ? Math.max(0, Math.min(Number(options.maxDepth), 50)) : null;
     const roleFilter = Array.isArray(options?.roles) ? new Set(options.roles.map((r) => String(r).toLowerCase())) : null;
     const tagFilter = Array.isArray(options?.tags) ? new Set(options.tags.map((t) => String(t).toLowerCase())) : null;
     const hasVisibleText = options?.hasVisibleText === true;
     const textIncludes = options?.textIncludes ? String(options.textIncludes) : "";
     const viewportOnly = options?.viewportOnly === true;
     const maxElements = Number.isFinite(options?.maxElements) ? Math.max(0, Number(options.maxElements)) : Infinity;
-    let totalBeforeFilter = 0;
-    let truncated = false;
-    function buildA11yTree(node, depth = 0, maxDepth = maxDepthOption) {
-      if (depth > maxDepth) return null;
-      const elements2 = [];
+    const stats = {
+      scanned: 0,
+      matched: 0,
+      returned: 0,
+      truncated: false
+    };
+    const interactiveTags = /* @__PURE__ */ new Set([
+      "a",
+      "button",
+      "input",
+      "select",
+      "textarea",
+      "form",
+      "img",
+      "video",
+      "audio",
+      "iframe",
+      "details",
+      "summary",
+      "option",
+      "label"
+    ]);
+    const contentTags = /* @__PURE__ */ new Set([
+      "p",
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "h6",
+      "span",
+      "div",
+      "li",
+      "td",
+      "th",
+      "pre",
+      "code",
+      "blockquote"
+    ]);
+    const inlineTextTags = /* @__PURE__ */ new Set(["span", "strong", "em", "b", "i", "u", "small", "mark", "code", "a", "label"]);
+    function buildA11yTree(node) {
+      if (!node) return null;
       const walker = document.createTreeWalker(
         node,
         NodeFilter.SHOW_ELEMENT,
         {
           acceptNode: (el) => {
             const element = el;
+            const tag = element.tagName.toLowerCase();
+            const depth = getDepthFromBody(element);
+            if (maxDepthOption !== null && depth > maxDepthOption) return NodeFilter.FILTER_REJECT;
+            if (tagFilter && !tagFilter.has(tag)) return NodeFilter.FILTER_SKIP;
             const rect = element.getBoundingClientRect();
             if (rect.width === 0 || rect.height === 0) return NodeFilter.FILTER_SKIP;
             const style = window.getComputedStyle(element);
             if (style.display === "none" || style.visibility === "hidden") return NodeFilter.FILTER_SKIP;
-            const tag = element.tagName.toLowerCase();
-            const interactiveTags = [
-              "a",
-              "button",
-              "input",
-              "select",
-              "textarea",
-              "form",
-              "img",
-              "video",
-              "audio",
-              "iframe",
-              "details",
-              "summary",
-              "option",
-              "label"
-            ];
+            if (viewportOnly && !isInViewport(rect)) return NodeFilter.FILTER_SKIP;
             const hasClickHandler = element.onclick || element.getAttribute("onclick");
-            const isContent = [
-              "p",
-              "h1",
-              "h2",
-              "h3",
-              "h4",
-              "h5",
-              "h6",
-              "span",
-              "div",
-              "li",
-              "td",
-              "th",
-              "pre",
-              "code",
-              "blockquote"
-            ].includes(tag);
-            if (interactiveTags.includes(tag) || hasClickHandler || isContent) {
+            if (interactiveTags.has(tag) || hasClickHandler || contentTags.has(tag)) {
               return NodeFilter.FILTER_ACCEPT;
             }
             return NodeFilter.FILTER_SKIP;
           }
         }
       );
-      let lastId = 0;
       const result = [];
+      let lastId = getExistingAgentIdMax();
       while (walker.nextNode()) {
         const el = walker.currentNode;
-        const id = `@e${++lastId}`;
-        el.setAttribute("data-agent-id", id);
         const tag = el.tagName.toLowerCase();
         const rect = el.getBoundingClientRect();
         const style = window.getComputedStyle(el);
@@ -971,40 +977,43 @@
           const cls = el.className.trim().split(/\s+/).slice(0, 2).map((c) => CSS.escape(c)).join(".");
           if (cls) cssSelector = `${tag}.${cls}`;
         }
-        totalBeforeFilter += 1;
+        stats.scanned += 1;
+        const visibleText = getVisibleText(el);
+        const accessibleName = aria.name || visibleText?.substring(0, 100) || "";
+        const text = visibleText || accessibleName || "";
+        const include = (!roleFilter || roleFilter.has(String(aria.role || "").toLowerCase())) && (!hasVisibleText || Boolean(text)) && (!textIncludes || String(text).includes(textIncludes));
+        if (!include) continue;
+        stats.matched += 1;
+        if (result.length >= maxElements) {
+          stats.truncated = true;
+          continue;
+        }
+        const id = `@e${++lastId}`;
+        el.setAttribute("data-agent-id", id);
+        const attributes = getSafeAttributes(el);
         const elementRecord = {
           id,
           tag,
           role: aria.role,
-          name: aria.name || getVisibleText(el)?.substring(0, 100) || "",
+          name: accessibleName,
           description: aria.description,
           cssSelector,
           testId: el.getAttribute("data-testid") || el.getAttribute("data-test-id") || null,
           href: el.getAttribute("href") || null,
-          visibleText: getVisibleText(el)?.substring(0, 200) || null,
+          visibleText: visibleText?.substring(0, 200) || null,
           boundingBox: {
             x: Math.round(rect.x),
             y: Math.round(rect.y),
             width: Math.round(rect.width),
             height: Math.round(rect.height)
           },
-          enabled: !el.disabled,
+          enabled: !(el.disabled || el.getAttribute("aria-disabled") === "true"),
           visible: style.display !== "none" && style.visibility !== "hidden",
-          attributes: {
-            type: el.getAttribute("type") || null,
-            value: el.tagName === "INPUT" ? el.value?.substring(0, 100) : null,
-            checked: el.checked || null,
-            placeholder: el.getAttribute("placeholder") || null
-          }
+          attributes
         };
-        const text = elementRecord.visibleText || elementRecord.name || "";
-        const inViewport = rect.bottom >= 0 && rect.right >= 0 && rect.top <= window.innerHeight && rect.left <= window.innerWidth;
-        const include = (!roleFilter || roleFilter.has(String(elementRecord.role || "").toLowerCase())) && (!tagFilter || tagFilter.has(tag)) && (!hasVisibleText || Boolean(text)) && (!textIncludes || String(text).includes(textIncludes)) && (!viewportOnly || inViewport);
-        if (include) {
-          if (result.length < maxElements) result.push(elementRecord);
-          else truncated = true;
-        }
+        result.push(elementRecord);
       }
+      stats.returned = result.length;
       return result;
     }
     function inferRole(el) {
@@ -1036,20 +1045,113 @@
       return roleMap[tag] || "generic";
     }
     function getVisibleText(el) {
-      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") return el.value || el.placeholder || "";
-      if (el.tagName === "IMG") return el.alt || "";
-      const text = el.textContent?.trim();
-      if (text && text.length < 500) return text;
-      return el.innerText?.trim()?.substring(0, 200) || "";
+      const tag = el.tagName.toLowerCase();
+      if (tag === "input" || tag === "textarea") {
+        if (isSensitiveField(el)) return el.getAttribute("placeholder") || (el.value ? "[redacted]" : "");
+        return el.value || el.getAttribute("placeholder") || "";
+      }
+      if (tag === "select") return el.options?.[el.selectedIndex]?.text || "";
+      if (tag === "img") return el.alt || el.getAttribute("alt") || "";
+      const directText = normalizeText(getDirectText(el));
+      if (directText) return directText.substring(0, 200);
+      if (tag === "td" || tag === "th" || tag === "li") {
+        const inlineText = normalizeText(getDirectAndInlineText(el));
+        if (inlineText) return inlineText.substring(0, 200);
+      }
+      const role = el.getAttribute("role") || inferRole(el);
+      const hasClickHandler = el.onclick || el.getAttribute("onclick");
+      const interactive = interactiveTags.has(tag) || hasClickHandler || role && role !== "generic";
+      if (interactive || !el.children?.length) {
+        return normalizeText(el.innerText || el.textContent || "").substring(0, 200);
+      }
+      return "";
+    }
+    function getDirectText(el) {
+      const parts = [];
+      for (const child of Array.from(el.childNodes || [])) {
+        if (child.nodeType === Node.TEXT_NODE) parts.push(child.textContent || "");
+      }
+      return parts.join(" ");
+    }
+    function getDirectAndInlineText(el) {
+      const parts = [];
+      for (const child of Array.from(el.childNodes || [])) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          parts.push(child.textContent || "");
+          continue;
+        }
+        if (child.nodeType !== Node.ELEMENT_NODE) continue;
+        const childEl = child;
+        const childTag = childEl.tagName?.toLowerCase?.() || "";
+        if (inlineTextTags.has(childTag) && !childEl.children?.length) {
+          parts.push(childEl.innerText || childEl.textContent || "");
+        }
+      }
+      return parts.join(" ");
+    }
+    function normalizeText(value) {
+      return String(value || "").replace(/\s+/g, " ").trim();
+    }
+    function isInViewport(rect) {
+      return rect.bottom >= 0 && rect.right >= 0 && rect.top <= window.innerHeight && rect.left <= window.innerWidth;
+    }
+    function getDepthFromBody(el) {
+      let depth = 0;
+      let current = el;
+      while (current && current !== document.body) {
+        depth += 1;
+        current = current.parentElement;
+      }
+      return current === document.body ? depth : Number.MAX_SAFE_INTEGER;
+    }
+    function getExistingAgentIdMax() {
+      let max = 0;
+      for (const el of Array.from(document.querySelectorAll('[data-agent-id^="@e"]'))) {
+        const match = /^@e(\d+)$/.exec(el.getAttribute("data-agent-id") || "");
+        if (match) max = Math.max(max, Number(match[1]));
+      }
+      return max;
+    }
+    function isSensitiveField(el) {
+      const tag = el.tagName?.toLowerCase?.() || "";
+      if (tag !== "input" && tag !== "textarea") return false;
+      const type = String(el.getAttribute("type") || "").toLowerCase();
+      if (type === "password" || type === "hidden") return true;
+      const haystack = [
+        type,
+        el.getAttribute("name"),
+        el.getAttribute("id"),
+        el.getAttribute("autocomplete"),
+        el.getAttribute("aria-label"),
+        el.getAttribute("placeholder")
+      ].filter(Boolean).join(" ");
+      return /pass(word)?|token|secret|api[-_\s]?key|auth|credential|session|cookie|csrf|jwt|bearer|private|access[-_\s]?key/i.test(haystack);
+    }
+    function getSafeAttributes(el) {
+      const tag = el.tagName.toLowerCase();
+      const supportsValue = tag === "input" || tag === "textarea";
+      const rawValue = supportsValue ? String(el.value || "") : "";
+      const sensitive = supportsValue && isSensitiveField(el);
+      return {
+        type: el.getAttribute("type") || null,
+        value: supportsValue ? sensitive ? rawValue ? "[redacted]" : null : rawValue.substring(0, 100) || null : null,
+        valueLength: supportsValue && rawValue ? rawValue.length : null,
+        checked: el.checked || null,
+        placeholder: el.getAttribute("placeholder") || null,
+        redacted: sensitive || null
+      };
     }
     const elements = buildA11yTree(document.body) || [];
     return {
+      schemaVersion: 2,
+      semantics: "compact-dom-v2",
       elements,
       url: window.location.href,
       title: document.title,
-      totalBeforeFilter,
-      returned: elements.length,
-      truncated,
+      stats,
+      totalBeforeFilter: stats.scanned,
+      returned: stats.returned,
+      truncated: stats.truncated,
       filters: {
         maxDepth: maxDepthOption,
         roles: options?.roles || null,
