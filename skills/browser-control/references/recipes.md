@@ -39,7 +39,7 @@ Use when the user asks you to inspect, summarize, or extract visible content fro
    ```bash
    node scripts/browser-control.js command snapshot --session read-page --args '{"hasVisibleText":true,"viewportOnly":true,"maxElements":120}'
    ```
-   Snapshot `schemaVersion:2` avoids repeating most parent container descendant text and redacts likely sensitive input values. It is still meant for interaction, not prose extraction.
+   Snapshot avoids repeating most parent container descendant text and redacts likely sensitive input values. It is still meant for interaction, not prose extraction.
 4. If you only need visible text, use `get_text` instead of custom JavaScript or a broad snapshot:
    ```bash
    node scripts/browser-control.js command get_text --session read-page --args '{"scope":"viewport","maxChars":4000}'

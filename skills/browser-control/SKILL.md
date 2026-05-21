@@ -31,7 +31,7 @@ The daemon listens on `http://127.0.0.1:10087` by default and the extension conn
 2. Start or reuse the singleton daemon: `node scripts/browser-control.js start --json`.
 3. Run `node scripts/browser-control.js doctor --json` and proceed only when the daemon is reachable and `extension_connected` is true.
 4. Navigate with `navigate`, find an existing tab with `find_tab`, or explicitly attach one with `attach_tab`.
-5. Take a fresh `snapshot` before every element interaction. Snapshot is a compact structure/interaction view (`schemaVersion:2`, `compact-dom-v2`), not a full text dump; use `get_text` for reading page prose. On noisy pages, use filters such as `hasVisibleText`, `viewportOnly`, `roles`, and `maxElements`.
+5. Take a fresh `snapshot` before every element interaction. Snapshot is a compact structure/interaction view, not a full text dump; use `get_text` for reading page prose. On noisy pages, use filters such as `hasVisibleText`, `viewportOnly`, `roles`, and `maxElements`.
 6. Use `@e` references from the latest snapshot for `click`, `fill`, `press`, `select_option`, and `set_checked`; refresh the snapshot after navigation or significant DOM changes. Fall back to stable CSS only when needed.
 7. Use default action strategies first (`click.strategy:"auto"`, `fill.strategy:"native_setter"`, `press.strategy:"auto"`). Inspect `warnings`, `hitTest`, and no-delta diagnostics before retrying with another strategy.
 8. Use `force:true` only after confirming that a covering overlay or hit-test mismatch is intentional and safe to bypass. Prefer fixing the target locator or closing the overlay.
