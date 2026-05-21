@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
-const contentSource = fs.readFileSync(path.join(root, 'extension', 'content.js'), 'utf8');
+const contentSource = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'extension', 'content.js'), 'utf8');
 
 function extractClickRuntime() {
   const start = contentSource.indexOf('function findElement');

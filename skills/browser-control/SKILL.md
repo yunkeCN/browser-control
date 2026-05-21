@@ -121,6 +121,6 @@ node scripts/browser-control.js doctor --json
 node scripts/browser-control.js logs -n 100
 ```
 
-If `extension_connected` is false, browser automation is blocked except for diagnostics; ask the user to load or reload the Chrome extension when you cannot safely do it. If commands fail with `Element not found`, take a fresh `snapshot` and rebuild the locator. Validation errors include stable `error.details`; for example `fill` requires `args.value` (not `args.text`).
+If `extension_connected` is false, browser automation is blocked except for diagnostics; ask the user to load or reload the bundled Chrome extension from this skill's `extension/` directory when you cannot safely do it. If commands fail with `Element not found`, take a fresh `snapshot` and rebuild the locator. Validation errors include stable `error.details`; for example `fill` requires `args.value` (not `args.text`).
 
 Load `references/decision-guide.md` for readiness/failure decisions and `references/troubleshooting.md` for detailed recovery steps and known limitations.

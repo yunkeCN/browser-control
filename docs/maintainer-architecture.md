@@ -1,9 +1,10 @@
 # 维护者架构说明
 
-Browser Control 有两个面向产品的源码核心模块：
+Browser Control 有三个面向产品的核心目录：
 
-- `extension/`：Chrome Manifest V3 扩展。负责浏览器侧 content script、service worker 传输、popup/options UI 和图标。
-- `skills/browser-control/`：面向 Agent 的 skill 包。负责 `SKILL.md`、参考文档、daemon/运行时脚本、生命周期 CLI、诊断、产物辅助工具和 session 工具。
+- `src/extension/`：Chrome Manifest V3 扩展 TypeScript 源码。
+- `skills/browser-control/`：自包含 Agent skill 包。负责 `SKILL.md`、参考文档、daemon/运行时脚本、生命周期 CLI、诊断、产物辅助工具、session 工具、`extension/` Load unpacked 产物和 `scripts/vendor/ws/` 运行时依赖。
+- `extension/`：根目录兼容镜像，由构建脚本从 `skills/browser-control/extension/` 同步生成。
 
 仓库根级文件用于支持打包、测试、TypeScript 契约和安装：
 
@@ -19,9 +20,9 @@ agent command envelope
   -> skills/browser-control/scripts/browser-control.js
   -> skills/browser-control/scripts/daemon.js
   -> WebSocket
-  -> extension/service-worker.js
-  -> extension/content.js
+  -> skills/browser-control/extension/service-worker.js
+  -> skills/browser-control/extension/content.js
   -> Chrome DOM
 ```
 
-daemon 有意作为 skill 包的一部分存在，这样安装后的 skill 就能自包含地供 Agent 操作。`extension/` 保持为唯一的浏览器侧核心模块。
+daemon、Chrome 扩展产物和 WebSocket 运行时依赖都有意作为 skill 包的一部分存在，这样只复制 `skills/browser-control/` 后 Agent 仍能启动 daemon，并能指引用户从 `<skill>/extension` 加载浏览器侧模块。

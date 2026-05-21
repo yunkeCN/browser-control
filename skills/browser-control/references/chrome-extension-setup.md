@@ -2,17 +2,23 @@
 
 Browser Control uses a Chrome Manifest V3 extension as the browser-side module.
 
-## Development load
+## Installed skill load
 
-1. Run `npm run build` from the repository root to generate `<repo>/extension` from `src/extension`.
-2. Open `chrome://extensions`.
-3. Enable Developer mode.
-4. Click **Load unpacked**.
-5. Select `<repo>/extension`.
-6. Start the daemon with `node skills/browser-control/scripts/browser-control.js start`.
-7. Confirm connection with `node skills/browser-control/scripts/browser-control.js doctor --json`.
+The skill is self-contained: the Chrome Load unpacked directory is bundled at `<skill>/extension` alongside `SKILL.md` and the daemon scripts.
 
-`doctor --json` reports the repository source path and, when Chrome profile data is readable, the currently loaded unpacked extension path. It also reports extension runtime metadata after the extension connects to the daemon. Missing runtime metadata is a warning for stale/legacy extensions, not a global command blocker.
+1. Start the daemon with `node scripts/browser-control.js start` from this skill directory, or use `browser-control start` when it is on `PATH`.
+2. Run `node scripts/browser-control.js doctor --json`.
+3. Open `chrome://extensions`.
+4. Enable Developer mode.
+5. Click **Load unpacked**.
+6. Select the `extension` directory reported by `doctor --json`, or the `extension` directory inside this installed skill.
+7. Confirm connection with `node scripts/browser-control.js doctor --json`.
+
+`doctor --json` reports the self-contained extension path and, when Chrome profile data is readable, the currently loaded unpacked extension path. It also reports extension runtime metadata after the extension connects to the daemon. Missing runtime metadata is a warning for stale/legacy extensions, not a global command blocker.
+
+## Repository development load
+
+When working from the source repository, run `npm run build` to regenerate `skills/browser-control/extension` from `src/extension`. The build also refreshes the legacy root `extension` mirror for compatibility.
 
 ## Reload matrix
 

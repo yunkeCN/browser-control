@@ -8,6 +8,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
+const generatedExtensionRoot = 'skills/browser-control/extension';
+const legacyExtensionRoot = 'extension';
+
+function extensionPath(file) {
+  return path.posix.join(generatedExtensionRoot, file);
+}
 
 function read(relativePath) {
   return fs.readFileSync(path.join(root, relativePath), 'utf8');
@@ -22,24 +28,43 @@ test('extension build emits declared Chrome-loadable output from src/extension',
   assert.match(result.stdout, /extension build ok/);
 
   for (const relativePath of [
-    'extension/manifest.json',
-    'extension/service-worker.js',
-    'extension/content.js',
-    'extension/popup.html',
-    'extension/popup.js',
-    'extension/options.html',
-    'extension/options.js',
-    'extension/icons/icon16.png',
-    'extension/icons/icon48.png',
-    'extension/icons/icon128.png'
+    extensionPath('manifest.json'),
+    extensionPath('service-worker.js'),
+    extensionPath('content.js'),
+    extensionPath('popup.html'),
+    extensionPath('popup.js'),
+    extensionPath('options.html'),
+    extensionPath('options.js'),
+    extensionPath('icons/icon16.png'),
+    extensionPath('icons/icon48.png'),
+    extensionPath('icons/icon128.png')
   ]) {
     assert.equal(fs.existsSync(path.join(root, relativePath)), true, `${relativePath} should exist`);
+  }
+
+  for (const relativePath of [
+    'manifest.json',
+    'service-worker.js',
+    'content.js',
+    'popup.html',
+    'popup.js',
+    'options.html',
+    'options.js',
+    'icons/icon16.png',
+    'icons/icon48.png',
+    'icons/icon128.png'
+  ]) {
+    assert.equal(
+      fs.readFileSync(path.join(root, legacyExtensionRoot, relativePath)).equals(fs.readFileSync(path.join(root, generatedExtensionRoot, relativePath))),
+      true,
+      `${relativePath} should match the legacy extension mirror`
+    );
   }
 });
 
 test('generated extension manifest preserves source manifest semantics', () => {
   const source = JSON.parse(read('src/extension/manifest.json'));
-  const generated = JSON.parse(read('extension/manifest.json'));
+  const generated = JSON.parse(read(extensionPath('manifest.json')));
   assert.deepEqual(generated, source);
   assert.equal(generated.background.service_worker, 'service-worker.js');
   assert.deepEqual(generated.content_scripts[0].js, ['content.js']);
@@ -49,10 +74,10 @@ test('generated extension manifest preserves source manifest semantics', () => {
 
 test('generated runtime entrypoints remain classic scripts without runtime module imports', () => {
   for (const relativePath of [
-    'extension/service-worker.js',
-    'extension/content.js',
-    'extension/popup.js',
-    'extension/options.js'
+    extensionPath('service-worker.js'),
+    extensionPath('content.js'),
+    extensionPath('popup.js'),
+    extensionPath('options.js')
   ]) {
     const source = read(relativePath);
     const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -65,7 +90,7 @@ test('generated runtime entrypoints remain classic scripts without runtime modul
 
 
 test('generated executeScript page runtime functions are isolated VM-callable', async () => {
-  const source = read('extension/service-worker.js');
+  const source = read(extensionPath('service-worker.js'));
   const cases = [
     {
       name: 'resolveClickTargetForCdp',

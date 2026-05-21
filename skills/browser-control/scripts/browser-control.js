@@ -20,13 +20,25 @@ const LOG_FILE = path.join(LOG_DIR, 'daemon.log');
 const DAEMON_SCRIPT = path.join(__dirname, 'daemon.js');
 const HOST = process.env.BROWSER_CONTROL_HOST || '127.0.0.1';
 const PORT = Number(process.env.BROWSER_CONTROL_PORT || 10087);
+const SKILL_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const SOURCE_EXTENSION_DIR = path.join(REPO_ROOT, 'extension');
+const SKILL_EXTENSION_DIR = path.join(SKILL_ROOT, 'extension');
+const LEGACY_EXTENSION_DIR = path.join(REPO_ROOT, 'extension');
+const SOURCE_EXTENSION_DIR = resolveExtensionDir();
 const CHROME_EXTENSION_ID = process.env.CODEX_CHROME_EXTENSION_ID || 'jfmjfhklogoienhpfnppmbcbjfjnkonk';
 const CHROME_USER_DATA = process.env.CODEX_CHROME_USER_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome');
 
 function wantsJson(args) { return args.includes('--json'); }
 function printJson(data) { console.log(JSON.stringify(data, null, 2)); }
+
+function hasExtensionManifest(dir) {
+  return Boolean(dir && fs.existsSync(path.join(dir, 'manifest.json')));
+}
+function resolveExtensionDir() {
+  if (process.env.BROWSER_CONTROL_EXTENSION_DIR) return path.resolve(process.env.BROWSER_CONTROL_EXTENSION_DIR);
+  if (hasExtensionManifest(SKILL_EXTENSION_DIR)) return SKILL_EXTENSION_DIR;
+  return LEGACY_EXTENSION_DIR;
+}
 
 function readPid() {
   try { const pid = parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10); if (Number.isInteger(pid) && pid > 0) return pid; } catch {}
@@ -118,9 +130,9 @@ function findChromeProfile(userData = CHROME_USER_DATA) {
 
 function loadedFromKind(loadedPath) {
   const loaded = realPathMaybe(loadedPath);
-  const source = realPathMaybe(SOURCE_EXTENSION_DIR);
+  const sources = [SOURCE_EXTENSION_DIR, SKILL_EXTENSION_DIR, LEGACY_EXTENSION_DIR].map(realPathMaybe).filter(Boolean);
   if (!loaded) return 'unknown';
-  if (loaded === source || loaded?.startsWith(`${source}${path.sep}`)) return 'source';
+  if (sources.some(source => loaded === source || loaded.startsWith(`${source}${path.sep}`))) return 'source';
   return 'other';
 }
 
@@ -180,6 +192,9 @@ function detectLoadedExtension() {
 function cliRuntimeMetadata() {
   let packageVersion = null;
   try { packageVersion = require(path.join(REPO_ROOT, 'package.json')).version; } catch {}
+  if (!packageVersion) {
+    try { packageVersion = require(path.join(__dirname, 'package.json')).version; } catch {}
+  }
   return {
     layer: 'cli',
     version: packageVersion,
@@ -341,7 +356,7 @@ function showE2eHelp() {
   console.log('=================');
   console.log('Automated fixture smoke: npm run e2e:fixture');
   console.log('Live Chrome extension E2E: npm run e2e:live');
-  console.log('Precondition for live E2E: load extension/ in chrome://extensions, then ensure daemon status shows connected.');
+  console.log(`Precondition for live E2E: load ${SOURCE_EXTENSION_DIR} in chrome://extensions, then ensure daemon status shows connected.`);
 }
 
 async function showLogs(lines = 100, follow = false) {
@@ -362,7 +377,7 @@ function findChrome() {
 async function diagnose(kind, json = false) {
   const daemon = await statusData();
   const chromePath = findChrome();
-  const extensionSource = fs.existsSync(path.join(SOURCE_EXTENSION_DIR, 'manifest.json')) ? SOURCE_EXTENSION_DIR : null;
+  const extensionSource = hasExtensionManifest(SOURCE_EXTENSION_DIR) ? SOURCE_EXTENSION_DIR : null;
   const loadedExtension = detectLoadedExtension();
   const runtimeWarnings = buildRuntimeWarnings(daemon);
   const data = {
@@ -386,8 +401,8 @@ async function diagnose(kind, json = false) {
   if (!daemon.reachable) data.nextSteps.push('Run: browser-control start');
   if (!chromePath) data.nextSteps.push('Install Google Chrome or Chromium');
   if (runtimeWarnings.length) data.nextSteps.push(...runtimeWarnings);
-  if (!daemon.extension_connected) data.nextSteps.push(`Load extension from ${extensionSource || '<repo>/extension'} in chrome://extensions`);
-  if (loadedExtension.loadedFrom === 'source') data.nextSteps.push('Chrome appears to load extension/: reload the extension after service-worker/manifest changes; refresh pages after content-script changes.');
+  if (!daemon.extension_connected) data.nextSteps.push(`Load extension from ${extensionSource || '<skill>/extension'} in chrome://extensions`);
+  if (loadedExtension.loadedFrom === 'source') data.nextSteps.push('Chrome appears to load the Browser Control extension directory; reload the extension after service-worker/manifest changes; refresh pages after content-script changes.');
   if (daemon.reachable && runtimeWarnings.some(w => /daemon may be old|Run: browser-control restart/i.test(w))) data.nextSteps.push('Run: browser-control restart');
   if (kind && kind !== 'all') {
     const subset = kind === 'daemon' ? { daemon: data.daemon } : kind === 'chrome' ? { chrome: data.chrome } : kind === 'extension' ? { extension: data.extension, nextSteps: data.nextSteps } : data;

@@ -51,3 +51,13 @@ test('screenshot helper is syntactically valid and handles artifact-backed respo
   assert.match(source, /artifacts\[0\]\.path/);
   assert.match(source, /cp "\$ARTIFACT_PATH" "\$OUTPUT_PATH"/);
 });
+
+
+test('skill package carries self-contained extension and ws runtime dependency', () => {
+  assert.equal(fs.existsSync(path.join(root, 'skills', 'browser-control', 'extension', 'manifest.json')), true);
+  const vendoredWs = path.join(root, 'skills', 'browser-control', 'scripts', 'vendor', 'ws', 'index.js');
+  assert.equal(fs.existsSync(vendoredWs), true);
+  assert.equal(typeof require(vendoredWs).WebSocketServer, 'function');
+  const daemon = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'scripts', 'daemon.js'), 'utf8');
+  assert.match(daemon, /vendor\/ws/);
+});

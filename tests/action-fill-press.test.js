@@ -7,8 +7,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
-const content = fs.readFileSync(path.join(root, 'extension', 'content.js'), 'utf8');
-const serviceWorker = fs.readFileSync(path.join(root, 'extension', 'service-worker.js'), 'utf8');
+const content = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'extension', 'content.js'), 'utf8');
+const serviceWorker = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'extension', 'service-worker.js'), 'utf8');
 
 test('fill action exposes clear commit diagnostics and sensitive value redaction', () => {
   for (const source of [content, serviceWorker]) {

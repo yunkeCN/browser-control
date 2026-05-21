@@ -72,7 +72,7 @@ test('doctor warns when reachable daemon has old health/status shape', async (t)
       settings: {
         lalpaaopaejaejbchhlfggfnlafkcldd: {
           state: 1,
-          path: path.join(path.resolve(__dirname, '..'), 'extension'),
+          path: path.join(path.resolve(__dirname, '..'), 'skills', 'browser-control', 'extension'),
           manifest: { name: 'Browser Control', version: '1.0.0' }
         }
       }

@@ -29,7 +29,7 @@ npm test
 npm run e2e:fixture
 ```
 
-Live browser testing requires Chrome with the extension loaded from `extension/`, then:
+Live browser testing requires Chrome with the extension loaded from `skills/browser-control/extension/`, then:
 
 ```bash
 npm run e2e:live

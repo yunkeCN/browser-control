@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const serviceWorker = fs.readFileSync(path.join(root, 'extension', 'service-worker.js'), 'utf8');
+const serviceWorker = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'extension', 'service-worker.js'), 'utf8');
 const networkCdpSource = fs.readFileSync(path.join(root, 'src', 'extension', 'service-worker', 'handlers', 'network-cdp.ts'), 'utf8');
 const navigationSource = fs.readFileSync(path.join(root, 'src', 'extension', 'service-worker', 'handlers', 'navigation-actions.ts'), 'utf8');
 const navigationHelpersSource = fs.readFileSync(path.join(root, 'src', 'extension', 'service-worker', 'navigation-helpers.ts'), 'utf8');

@@ -15,8 +15,12 @@ function makeSkillFixture(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'references'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'extension'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'scripts', 'vendor', 'ws'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: browser-control\ndescription: test\n---\n');
   fs.writeFileSync(path.join(dir, 'scripts', 'browser-control.js'), '#!/usr/bin/env node\nconsole.log("ok")\n');
+  fs.writeFileSync(path.join(dir, 'scripts', 'vendor', 'ws', 'index.js'), 'module.exports = {};\n');
+  fs.writeFileSync(path.join(dir, 'extension', 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'Browser Control', version: '1.0.0' }));
   for (const file of ['api.md', 'troubleshooting.md', 'recipes.md', 'decision-guide.md']) {
     fs.writeFileSync(path.join(dir, 'references', file), `# ${file}\n`);
   }
@@ -35,7 +39,7 @@ test('installer dry-run JSON reports codex target and extension path', () => {
   assert.equal(payload.ok, true);
   assert.equal(payload.results[0].client, 'codex');
   assert.match(payload.results[0].target, /browser-control$/);
-  assert.match(payload.results[0].extensionPath, /extension$/);
+  assert.match(payload.results[0].extensionPath, /browser-control[\\/]extension$/);
 });
 
 test('installer copies skill into target/browser-control and refuses overwrite without force', (t) => {
@@ -48,6 +52,8 @@ test('installer copies skill into target/browser-control and refuses overwrite w
   assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'SKILL.md')), true);
   assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'scripts', 'browser-control.js')), true);
   assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'references', 'recipes.md')), true);
+  assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'extension', 'manifest.json')), true);
+  assert.equal(fs.existsSync(path.join(targetParent, 'browser-control', 'scripts', 'vendor', 'ws', 'index.js')), true);
 
   const second = run(['--client', 'codex', '--target', targetParent, '--source', source, '--mode', 'copy', '--json']);
   assert.notEqual(second.status, 0);

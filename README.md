@@ -5,8 +5,10 @@ Browser Control 是面向 AI Agent 的本地 Chrome 自动化桥接工具。源�
 ```text
 browser-control/
 ├── src/extension/             # Chrome MV3 扩展 TypeScript 源码
-├── extension/                 # 构建生成的 Load unpacked 扩展目录
-└── skills/browser-control/    # Agent Skill 包 + daemon/运行时脚本
+├── skills/browser-control/    # 自包含 Agent Skill 包、daemon、扩展产物和运行时依赖
+│   ├── extension/             # 构建生成的 Load unpacked 扩展目录
+│   └── scripts/vendor/ws/     # 自带 WebSocket 运行时依赖
+└── extension/                 # 兼容旧文档/测试的扩展产物镜像
 ```
 
 运行链路：
@@ -29,7 +31,7 @@ node skills/browser-control/scripts/browser-control.js start --json
 node skills/browser-control/scripts/browser-control.js doctor --json
 ```
 
-扩展源码位于 `src/extension/`；运行 `npm run build` 后从生成目录 `extension/` 加载扩展。打开 `chrome://extensions` 并启用开发者模式后选择该目录。
+扩展源码位于 `src/extension/`；运行 `npm run build` 后会生成自包含目录 `skills/browser-control/extension/`，同时刷新兼容镜像 `extension/`。打开 `chrome://extensions` 并启用开发者模式后，优先选择 `skills/browser-control/extension/`。
 
 默认值：
 
@@ -48,7 +50,7 @@ node bin/browser-control-install-skill.js --client codex --dry-run --json
 node bin/browser-control-install-skill.js --client codex --mode copy --force
 ```
 
-使用 `--target <dir>` 指定安装目录，使用 `--mode copy|symlink` 选择复制或软链接，使用 `--client all` 尝试已知客户端。安装器输出会包含需要加载的 Chrome 扩展路径。
+使用 `--target <dir>` 指定安装目录，使用 `--mode copy|symlink` 选择复制或软链接，使用 `--client all` 尝试已知客户端。安装器输出会包含安装后需要加载的自包含 Chrome 扩展路径，即 `<skill>/extension`。
 
 ## Browser Control CLI
 

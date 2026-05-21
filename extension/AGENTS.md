@@ -1,11 +1,11 @@
 <!-- Parent: ../AGENTS.md -->
-<!-- Updated: 2026-05-20 -->
+<!-- Updated: 2026-05-21 -->
 
 # extension
 
 ## Purpose
 
-Generated Chrome Manifest V3 browser-side package for Browser Control. Editable source lives in `../src/extension/`; run `npm run build:extension` to regenerate this directory. It maintains a WebSocket connection to the local skill daemon, receives command envelopes, manages tabs/sessions, injects DOM helpers, captures screenshots/PDFs/downloads/network traffic, and exposes popup/options UI.
+Compatibility mirror of the generated Chrome Manifest V3 browser-side package for Browser Control. The self-contained skill copy lives in `../skills/browser-control/extension/`, and editable source lives in `../src/extension/`; run `npm run build:extension` to regenerate both generated directories. The extension maintains a WebSocket connection to the local skill daemon, receives command envelopes, manages tabs/sessions, injects DOM helpers, captures screenshots/PDFs/downloads/network traffic, and exposes popup/options UI.
 
 ## Key files
 
@@ -20,6 +20,7 @@ Generated Chrome Manifest V3 browser-side package for Browser Control. Editable 
 
 ## For AI agents
 
+- Prefer loading `../skills/browser-control/extension/` in Chrome because that path is included when the skill is shared.
 - Do not edit generated runtime files in this directory directly; edit `../src/extension/**` and run `npm run build:extension`.
 - This is a Chrome MV3 extension; background logic must work with service worker lifecycle restarts.
 - Keep injected functions self-contained because `chrome.scripting.executeScript` serializes them into the page context.
@@ -39,7 +40,7 @@ Generated Chrome Manifest V3 browser-side package for Browser Control. Editable 
 
 1. Regenerate output after source edits: `npm run build:extension`.
 2. Start the daemon: `node skills/browser-control/scripts/browser-control.js start --json`.
-3. Load `extension/` in `chrome://extensions` with Developer mode enabled.
+3. Load `skills/browser-control/extension/` in `chrome://extensions` with Developer mode enabled.
 4. Confirm `doctor --json` reports `extension_connected=true`.
 5. Run `npm run e2e:live` for live Chrome smoke coverage.
 

@@ -7,15 +7,16 @@
 Browser Control is a local Chrome automation bridge for AI agents. Agents talk to a localhost daemon packaged inside the Browser Control skill; the daemon talks to a Chrome Manifest V3 extension over WebSocket; the extension operates the user's real Chrome DOM, tabs, downloads, screenshots, and network capture.
 
 ```text
-AI Agent → skills/browser-control/scripts/browser-control.js → localhost HTTP daemon → WebSocket → extension/ → Chrome DOM
+AI Agent → skills/browser-control/scripts/browser-control.js → localhost HTTP daemon → WebSocket → skills/browser-control/extension/ → Chrome DOM
 ```
 
 ## Core source modules
 
 | Path | Purpose |
 |------|---------|
-| `extension/` | Chrome MV3 extension: service worker, content script, popup/options UI, icons. |
-| `skills/browser-control/` | Agent-facing skill package: `SKILL.md`, references, daemon/runtime scripts, diagnostics, artifact helpers, session utilities. |
+| `src/extension/` | Editable Chrome MV3 extension TypeScript source. |
+| `skills/browser-control/` | Self-contained Agent-facing skill package: `SKILL.md`, references, daemon/runtime scripts, vendored runtime dependency, generated Chrome extension, diagnostics, artifact helpers, session utilities. |
+| `extension/` | Compatibility mirror of generated Chrome extension output. |
 
 Repository support paths:
 
@@ -44,7 +45,7 @@ node skills/browser-control/scripts/browser-control.js start --json
 node skills/browser-control/scripts/browser-control.js doctor --json
 ```
 
-Load the Chrome extension from `extension/`.
+Load the Chrome extension from `skills/browser-control/extension/`.
 
 ## Documentation map
 

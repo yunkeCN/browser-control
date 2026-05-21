@@ -6,7 +6,15 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { WebSocketServer } = require('ws');
+function loadWsModule() {
+  try {
+    return require('ws');
+  } catch (error) {
+    if (!error || error.code !== 'MODULE_NOT_FOUND') throw error;
+    return require('./vendor/ws');
+  }
+}
+const { WebSocketServer } = loadWsModule();
 const {
   normalizeRequest,
   validateRequest,

@@ -7,8 +7,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
-const contentSource = fs.readFileSync(path.join(root, 'extension', 'content.js'), 'utf8');
-const serviceWorkerSource = fs.readFileSync(path.join(root, 'extension', 'service-worker.js'), 'utf8');
+const contentSource = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'extension', 'content.js'), 'utf8');
+const serviceWorkerSource = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'extension', 'service-worker.js'), 'utf8');
 
 test('wait_for text succeeds only for visible text in both runtimes', async () => {
   for (const runtime of ['service-worker', 'content']) {

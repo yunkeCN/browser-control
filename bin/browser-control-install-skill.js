@@ -65,7 +65,7 @@ function resolvePlans(args) {
       source: args.source,
       parent,
       target: path.join(parent, SKILL_NAME),
-      extensionPath: path.join(root, 'extension')
+      extensionPath: path.join(parent, SKILL_NAME, 'extension')
     };
   });
 }
@@ -84,7 +84,9 @@ function validateSource(source) {
     path.join(source, 'references', 'api.md'),
     path.join(source, 'references', 'troubleshooting.md'),
     path.join(source, 'references', 'recipes.md'),
-    path.join(source, 'references', 'decision-guide.md')
+    path.join(source, 'references', 'decision-guide.md'),
+    path.join(source, 'extension', 'manifest.json'),
+    path.join(source, 'scripts', 'vendor', 'ws', 'index.js')
   ];
   const missing = required.filter((p) => !pathExists(p));
   return { ok: missing.length === 0, missing };
@@ -158,7 +160,9 @@ function validateInstall(target) {
     path.join(target, 'references', 'api.md'),
     path.join(target, 'references', 'troubleshooting.md'),
     path.join(target, 'references', 'recipes.md'),
-    path.join(target, 'references', 'decision-guide.md')
+    path.join(target, 'references', 'decision-guide.md'),
+    path.join(target, 'extension', 'manifest.json'),
+    path.join(target, 'scripts', 'vendor', 'ws', 'index.js')
   ];
   const missing = required.filter((p) => !pathExists(p));
   const executable = missing.length === 0 && (fs.statSync(path.join(target, 'scripts', 'browser-control.js')).mode & 0o111) !== 0;

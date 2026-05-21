@@ -327,11 +327,16 @@ Constraints:
 ```text
 skills/browser-control/
 ├── SKILL.md
+├── extension/
+│   ├── manifest.json
+│   ├── service-worker.js
+│   └── content.js
 ├── scripts/
 │   ├── browser-control.js
 │   ├── daemon.js
 │   ├── protocol.js
 │   ├── artifact-store.js
+│   ├── vendor/ws/
 │   ├── health-check.sh
 │   ├── screenshot.sh
 │   └── session-cleanup.sh

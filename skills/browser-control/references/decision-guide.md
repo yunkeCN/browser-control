@@ -8,7 +8,7 @@ Use this guide to decide whether to proceed automatically, retry, or ask the use
 |---|---|---|
 | Daemon unreachable | Run `node scripts/browser-control.js start --json`, then `doctor --json` again. | Not until daemon is reachable. |
 | Daemon reachable and `extension_connected=true` | Proceed with browser automation. | Yes. |
-| Daemon reachable and `extension_connected=false` | Ask the user to load/reload the Chrome extension, or guide them with `references/chrome-extension-setup.md`. | No, except daemon diagnostics. |
+| Daemon reachable and `extension_connected=false` | Ask the user to load/reload the bundled Chrome extension from `<skill>/extension`, or guide them with `references/chrome-extension-setup.md`. | No, except daemon diagnostics. |
 | Chrome not installed/found | Report prerequisite and ask user to install/open Chrome. | No. |
 | Port conflict | Use a free `BROWSER_CONTROL_PORT` consistently for daemon and extension, or ask user to stop the conflicting service. | Not until resolved. |
 | Extension install/reload UI is required | If you cannot safely operate `chrome://extensions`, ask user to perform it. | No. |

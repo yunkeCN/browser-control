@@ -22,7 +22,7 @@ PY
 fi
 FIXTURE_URL="http://127.0.0.1:${FIXTURE_PORT}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EXTENSION_PATH="${REPO_ROOT}/extension"
+EXTENSION_PATH="${REPO_ROOT}/skills/browser-control/extension"
 TMP_DIR="$(mktemp -d)"
 FIXTURE_PID=""
 
