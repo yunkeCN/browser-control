@@ -1,15 +1,17 @@
-export function performClick(selector, options: any = {}) {
-  function localFindElement(sel) {
+type ClickElement = any;
+
+export function performClick(selector: string, options: any = {}): any {
+  function localFindElement(sel: string | null | undefined): ClickElement | null {
     if (!sel) return null;
     try {
-      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
-      return document.querySelector(sel);
+        if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`) as ClickElement | null;
+        return document.querySelector(sel) as ClickElement | null;
     } catch {
       return null;
     }
   }
 
-  function localDescribeElement(el) {
+  function localDescribeElement(el: Element | null): any {
     if (!el || !el.tagName) return null;
     const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
     return {
@@ -22,13 +24,13 @@ export function performClick(selector, options: any = {}) {
     };
   }
 
-  function localMouseButton(button) {
+  function localMouseButton(button: unknown): number {
     if (button === 'middle') return 1;
     if (button === 'right') return 2;
     return 0;
   }
 
-  function localModifiers(modifiers) {
+  function localModifiers(modifiers: unknown): MouseEventInit {
     const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
     return {
       altKey: list.some(m => /^alt$/i.test(m)),

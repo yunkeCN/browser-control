@@ -1,8 +1,12 @@
 import { NETWORK_API_RESOURCE_TYPES, NETWORK_CAPTURE_LIMIT, NETWORK_LIST_LIMIT, NETWORK_STORAGE_PREFIX, createArtifactHint, nowIso } from '../runtime-metadata';
 import { getActiveTabId } from '../sessions';
 import { resolveClickTargetForCdp } from '../page-runtime/cdp-target';
+import type { ActionDebuggerLease, CommandArgs, NetworkCapture, NetworkRequest, SessionName } from '../../shared/types';
 
-export async function handleNetwork(args, session) {
+type DebuggerSource = chrome.debugger.Debuggee;
+type DebuggerParams = Record<string, any>;
+
+export async function handleNetwork(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { cmd, filter, requestId, includeResources = false, sinceTimestampMs, limit } = args || {};
 
   switch (cmd) {
@@ -20,15 +24,15 @@ export async function handleNetwork(args, session) {
 }
 
 // Network capture state
-export const networkCaptures = new Map(); // session -> { requests: [], filter, tabId, auto }
+export const networkCaptures = new Map<SessionName, NetworkCapture>(); // session -> { requests: [], filter, tabId, auto }
 let debuggerListenerInstalled = false;
-let networkPersistTimers = new Map();
+let networkPersistTimers = new Map<SessionName, ReturnType<typeof setTimeout>>();
 
-export function networkStorageKey(session) {
+export function networkStorageKey(session: SessionName | null | undefined): string {
   return `${NETWORK_STORAGE_PREFIX}${session || 'default'}`;
 }
 
-function installWebRequestListeners() {
+function installWebRequestListeners(): boolean {
   if (!chrome.webRequest?.onBeforeRequest || !chrome.webRequest?.onCompleted) return false;
   if (!chrome.webRequest.onBeforeRequest.hasListener(networkListener as any)) {
     chrome.webRequest.onBeforeRequest.addListener(
@@ -45,7 +49,7 @@ function installWebRequestListeners() {
   return true;
 }
 
-async function loadPersistedNetworkCapture(session) {
+async function loadPersistedNetworkCapture(session: SessionName): Promise<NetworkCapture | null> {
   try {
     const key = networkStorageKey(session);
     const stored = await chrome.storage.local.get(key);
@@ -64,7 +68,7 @@ async function loadPersistedNetworkCapture(session) {
   }
 }
 
-function persistNetworkCaptureSoon(session, capture) {
+function persistNetworkCaptureSoon(session: SessionName, capture: NetworkCapture | null | undefined): void {
   if (!chrome.storage?.local || !capture) return;
   const existing = networkPersistTimers.get(session);
   if (existing) clearTimeout(existing);
@@ -83,13 +87,13 @@ function persistNetworkCaptureSoon(session, capture) {
           requests: capture.requests.slice(-NETWORK_CAPTURE_LIMIT)
         }
       });
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[AgentBridge] Failed to persist network capture:', err?.message || err);
     }
   }, 250));
 }
 
-async function clearPersistedNetworkCapture(session) {
+async function clearPersistedNetworkCapture(session: SessionName): Promise<void> {
   try {
     await chrome.storage.local.remove(networkStorageKey(session));
   } catch {
@@ -97,37 +101,37 @@ async function clearPersistedNetworkCapture(session) {
   }
 }
 
-function shouldCaptureUrl(capture, url) {
+function shouldCaptureUrl(capture: NetworkCapture, url: unknown): boolean {
   return !capture.filter || String(url || '').includes(capture.filter);
 }
 
-function isApiResourceType(type) {
+function isApiResourceType(type: unknown): boolean {
   return NETWORK_API_RESOURCE_TYPES.has(String(type || '').toLowerCase());
 }
 
-function shouldCaptureRequest(capture, url, type) {
+function shouldCaptureRequest(capture: NetworkCapture, url: unknown, type: unknown): boolean {
   if (!shouldCaptureUrl(capture, url)) return false;
   if (capture.includeResources) return true;
   return isApiResourceType(type);
 }
 
-function removeCapturedRequest(capture, requestId) {
+function removeCapturedRequest(capture: NetworkCapture, requestId: string): void {
   const index = capture.requests.findIndex(r => r.id === requestId || r.cdpRequestId === requestId || r.webRequestId === requestId);
   if (index >= 0) capture.requests.splice(index, 1);
 }
 
-function ensureDebuggerListener() {
+function ensureDebuggerListener(): void {
   if (debuggerListenerInstalled || !chrome.debugger?.onEvent) return;
   chrome.debugger.onEvent.addListener((source, method, params) => {
     for (const [session, capture] of networkCaptures) {
       if (capture.tabId && source.tabId !== capture.tabId) continue;
-      handleDebuggerNetworkEvent(session, capture, method, params, source).catch(() => {});
+      handleDebuggerNetworkEvent(session, capture, method, params || {}, source).catch(() => {});
     }
   });
   debuggerListenerInstalled = true;
 }
 
-function upsertCapturedRequest(capture, patch) {
+function upsertCapturedRequest(capture: NetworkCapture, patch: Partial<NetworkRequest> & { requestId?: string }): NetworkRequest | null {
   const id = patch.id || patch.requestId;
   if (!id) return null;
   let req = capture.requests.find(r => r.id === id || r.cdpRequestId === id || r.webRequestId === id);
@@ -140,7 +144,13 @@ function upsertCapturedRequest(capture, patch) {
   return req;
 }
 
-async function handleDebuggerNetworkEvent(session, capture, method, params, source) {
+async function handleDebuggerNetworkEvent(
+  session: SessionName,
+  capture: NetworkCapture,
+  method: string,
+  params: DebuggerParams,
+  source: DebuggerSource
+): Promise<void> {
   if (!params?.requestId) return;
   if (method === 'Network.requestWillBeSent') {
     const url = params.request?.url || params.documentURL || '';
@@ -198,7 +208,7 @@ async function handleDebuggerNetworkEvent(session, capture, method, params, sour
       if (!body.base64Encoded && typeof body.body === 'string') {
         try { req.json = JSON.parse(body.body); } catch { /* not json */ }
       }
-    } catch (err) {
+    } catch (err: any) {
       req.bodyError = err?.message || String(err);
     }
     persistNetworkCaptureSoon(session, capture);
@@ -213,7 +223,7 @@ async function handleDebuggerNetworkEvent(session, capture, method, params, sour
   }
 }
 
-async function attachDebuggerForCapture(capture, tabId) {
+async function attachDebuggerForCapture(capture: NetworkCapture, tabId: number | null | undefined): Promise<string> {
   if (!tabId || !chrome.debugger) return 'not_attached';
   if (capture.debuggerAttachedTabId === tabId) return 'attached';
   if (capture.debuggerAttachedTabId && capture.debuggerAttachedTabId !== tabId) {
@@ -230,12 +240,12 @@ async function attachDebuggerForCapture(capture, tabId) {
     await chrome.debugger.sendCommand({ tabId }, 'Network.enable', { maxResourceBufferSize: 10_000_000, maxTotalBufferSize: 50_000_000 });
     capture.debuggerAttachedTabId = tabId;
     return 'attached';
-  } catch (err) {
+  } catch (err: any) {
     return `unavailable:${err?.message || String(err)}`;
   }
 }
 
-export async function ensureNetworkCapture(session, options: any = {}) {
+export async function ensureNetworkCapture(session: SessionName, options: any = {}): Promise<any> {
   const tabId = options.tabId || getActiveTabId(session);
   const reset = Boolean(options.reset);
   let capture = reset ? null : networkCaptures.get(session);
@@ -264,11 +274,11 @@ export async function ensureNetworkCapture(session, options: any = {}) {
   };
 }
 
-export async function startNetworkCapture(session, filter, includeResources = false) {
+export async function startNetworkCapture(session: SessionName, filter: string | null | undefined, includeResources = false): Promise<any> {
   const existing = networkCaptures.get(session);
   if (existing?.debuggerAttachedTabId || existing?.tabId) {
     try {
-      await chrome.debugger.detach({ tabId: existing.debuggerAttachedTabId || existing.tabId });
+      await chrome.debugger.detach({ tabId: (existing.debuggerAttachedTabId || existing.tabId) as number });
     } catch {
       // Ignore detach failures before resetting the capture buffer.
     }
@@ -277,14 +287,14 @@ export async function startNetworkCapture(session, filter, includeResources = fa
   return ensureNetworkCapture(session, { filter, includeResources, reset: true });
 }
 
-export async function stopNetworkCapture(session) {
+export async function stopNetworkCapture(session: SessionName): Promise<any> {
   const capture = networkCaptures.get(session);
   networkCaptures.delete(session);
   await clearPersistedNetworkCapture(session);
 
   if (capture?.debuggerAttachedTabId || capture?.tabId) {
     try {
-      await chrome.debugger.detach({ tabId: capture.debuggerAttachedTabId || capture.tabId });
+      await chrome.debugger.detach({ tabId: (capture.debuggerAttachedTabId || capture.tabId) as number });
     } catch {
       // Not attached or already detached.
     }
@@ -293,14 +303,14 @@ export async function stopNetworkCapture(session) {
   return { status: 'stopped', session };
 }
 
-function findNetworkDebuggerCapture(tabId) {
+function findNetworkDebuggerCapture(tabId: number): { session: SessionName; capture: NetworkCapture } | null {
   for (const [session, capture] of networkCaptures) {
     if (capture?.debuggerAttachedTabId === tabId) return { session, capture };
   }
   return null;
 }
 
-export async function acquireActionDebugger(tabId) {
+export async function acquireActionDebugger(tabId: number): Promise<ActionDebuggerLease> {
   if (!chrome.debugger?.sendCommand) {
     return { error: 'chrome.debugger API is unavailable', recoverable: true };
   }
@@ -318,7 +328,7 @@ export async function acquireActionDebugger(tabId) {
   try {
     await chrome.debugger.attach({ tabId }, '1.3');
     return { debuggee: { tabId }, temporary: true, owner: 'action', warnings: [] };
-  } catch (err) {
+  } catch (err: any) {
     return {
       error: `chrome.debugger attach failed: ${err?.message || String(err)}`,
       recoverable: true,
@@ -327,17 +337,17 @@ export async function acquireActionDebugger(tabId) {
   }
 }
 
-export async function releaseActionDebugger(lease) {
+export async function releaseActionDebugger(lease: ActionDebuggerLease): Promise<string | null> {
   if (!lease?.temporary || !lease.debuggee) return null;
   try {
     await chrome.debugger.detach(lease.debuggee);
     return null;
-  } catch (err) {
+  } catch (err: any) {
     return `Failed to detach temporary debugger session: ${err?.message || String(err)}`;
   }
 }
 
-export async function performCdpMouseClick(tabId, selector, options: any = {}) {
+export async function performCdpMouseClick(tabId: number, selector: string, options: any = {}): Promise<any> {
   const geometryResults = await chrome.scripting.executeScript({
     target: { tabId },
     func: resolveClickTargetForCdp,
@@ -360,19 +370,20 @@ export async function performCdpMouseClick(tabId, selector, options: any = {}) {
   }
 
   const warnings = [...(lease.warnings || [])];
+  const debuggee = lease.debuggee as any;
   const button = options?.button === 'right' ? 'right' : options?.button === 'middle' ? 'middle' : 'left';
   const clickCount = Math.max(1, Number(options?.clickCount || 1));
   const modifiers = cdpModifierMask(options?.modifiers);
 
   try {
-    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchMouseEvent', {
+    await chrome.debugger.sendCommand(debuggee, 'Input.dispatchMouseEvent', {
       type: 'mouseMoved',
       x: geometry.hitTest.clientX,
       y: geometry.hitTest.clientY,
       button: 'none',
       modifiers
     });
-    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchMouseEvent', {
+    await chrome.debugger.sendCommand(debuggee, 'Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x: geometry.hitTest.clientX,
       y: geometry.hitTest.clientY,
@@ -380,7 +391,7 @@ export async function performCdpMouseClick(tabId, selector, options: any = {}) {
       clickCount,
       modifiers
     });
-    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchMouseEvent', {
+    await chrome.debugger.sendCommand(debuggee, 'Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       x: geometry.hitTest.clientX,
       y: geometry.hitTest.clientY,
@@ -388,7 +399,7 @@ export async function performCdpMouseClick(tabId, selector, options: any = {}) {
       clickCount,
       modifiers
     });
-  } catch (err) {
+  } catch (err: any) {
     return {
       clicked: false,
       selector,
@@ -415,7 +426,7 @@ export async function performCdpMouseClick(tabId, selector, options: any = {}) {
   };
 }
 
-export async function performCdpKeyboardPress(tabId, key, options: any = {}) {
+export async function performCdpKeyboardPress(tabId: number, key: string, options: any = {}): Promise<any> {
   const lease = await acquireActionDebugger(tabId);
   if (lease.error) {
     return {
@@ -429,10 +440,11 @@ export async function performCdpKeyboardPress(tabId, key, options: any = {}) {
   }
 
   const warnings = [...(lease.warnings || [])];
+  const debuggee = lease.debuggee as any;
   const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
   const modifiers = cdpModifierMask(options?.modifiers);
   try {
-    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchKeyEvent', {
+    await chrome.debugger.sendCommand(debuggee, 'Input.dispatchKeyEvent', {
       type: 'keyDown',
       key,
       code,
@@ -440,7 +452,7 @@ export async function performCdpKeyboardPress(tabId, key, options: any = {}) {
       nativeVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
       modifiers
     });
-    await chrome.debugger.sendCommand(lease.debuggee, 'Input.dispatchKeyEvent', {
+    await chrome.debugger.sendCommand(debuggee, 'Input.dispatchKeyEvent', {
       type: 'keyUp',
       key,
       code,
@@ -448,7 +460,7 @@ export async function performCdpKeyboardPress(tabId, key, options: any = {}) {
       nativeVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
       modifiers
     });
-  } catch (err) {
+  } catch (err: any) {
     return {
       pressed: false,
       key,
@@ -465,7 +477,7 @@ export async function performCdpKeyboardPress(tabId, key, options: any = {}) {
   return { pressed: true, key, code, strategyUsed: 'cdp_keyboard', synthetic: false, warnings };
 }
 
-function cdpModifierMask(modifiers) {
+function cdpModifierMask(modifiers: unknown): number {
   const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
   let mask = 0;
   if (list.some(m => /^alt$/i.test(m))) mask += 1;
@@ -475,12 +487,12 @@ function cdpModifierMask(modifiers) {
   return mask;
 }
 
-function extractRequestBody(details) {
+function extractRequestBody(details: any): unknown {
   if (!details.requestBody) return null;
   if (details.requestBody.formData) return details.requestBody.formData;
   if (details.requestBody.raw?.length) {
     try {
-      return details.requestBody.raw.map(part => {
+      return details.requestBody.raw.map((part: any) => {
         if (!part.bytes) return '';
         return new TextDecoder('utf-8').decode(part.bytes);
       }).join('');
@@ -491,7 +503,7 @@ function extractRequestBody(details) {
   return null;
 }
 
-function networkListener(details) {
+function networkListener(details: any): void {
   // Store request for all active sessions.
   for (const [session, capture] of networkCaptures) {
     if (capture.tabId && details.tabId !== -1 && details.tabId !== capture.tabId) continue;
@@ -513,7 +525,7 @@ function networkListener(details) {
   }
 }
 
-function networkCompletedListener(details) {
+function networkCompletedListener(details: any): void {
   for (const [session, capture] of networkCaptures) {
     if (capture.tabId && details.tabId !== -1 && details.tabId !== capture.tabId) continue;
     const req = capture.requests.find(r => r.webRequestId === details.requestId || r.id === details.requestId || r.url === details.url);
@@ -526,15 +538,18 @@ function networkCompletedListener(details) {
   }
 }
 
-function capturedRequestTimestampMs(r) {
-  if (Number.isFinite(r.timestampMs)) return r.timestampMs;
-  if (Number.isFinite(r.wallTime)) return Math.round(r.wallTime * 1000);
-  if (Number.isFinite(r.timestamp)) return r.timestamp > 1e12 ? r.timestamp : Math.round(r.timestamp * 1000);
+function capturedRequestTimestampMs(r: NetworkRequest): number | null {
+  const timestampMs = r.timestampMs;
+  if (Number.isFinite(timestampMs)) return timestampMs as number;
+  const wallTime = r.wallTime;
+  if (Number.isFinite(wallTime)) return Math.round((wallTime as number) * 1000);
+  const timestamp = r.timestamp;
+  if (Number.isFinite(timestamp)) return (timestamp as number) > 1e12 ? timestamp as number : Math.round((timestamp as number) * 1000);
   return null;
 }
 
-async function listNetworkRequests(session, filter, options: any = {}) {
-  let capture = networkCaptures.get(session);
+async function listNetworkRequests(session: SessionName, filter: string | null | undefined, options: any = {}): Promise<any> {
+  let capture: NetworkCapture | null | undefined = networkCaptures.get(session);
   if (!capture) {
     capture = await loadPersistedNetworkCapture(session);
     if (capture) networkCaptures.set(session, capture);
@@ -583,8 +598,8 @@ async function listNetworkRequests(session, filter, options: any = {}) {
   };
 }
 
-async function getNetworkRequestDetail(session, requestId) {
-  let capture = networkCaptures.get(session);
+async function getNetworkRequestDetail(session: SessionName, requestId: string): Promise<any> {
+  let capture: NetworkCapture | null | undefined = networkCaptures.get(session);
   if (!capture) {
     capture = await loadPersistedNetworkCapture(session);
     if (capture) networkCaptures.set(session, capture);

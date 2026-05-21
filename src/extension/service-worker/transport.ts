@@ -9,25 +9,26 @@ import {
 } from './runtime-metadata';
 import { handleDaemonMessage } from './command-router';
 import { broadcastStatus } from './status';
+import type { CommandAction, CommandArgs, PendingRequest, SessionName } from '../shared/types';
 
-let ws = null;
-let reconnectTimer = null;
-let keepAliveTimer = null;
+let ws: WebSocket | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let keepAliveTimer: ReturnType<typeof setInterval> | null = null;
 let reconnectDelay = RECONNECT_DELAY_MS;
-export const pendingRequests = new Map(); // requestId -> { resolve, reject, timer }
+export const pendingRequests = new Map<number, PendingRequest>(); // requestId -> { resolve, reject, timer }
 let requestCounter = 0;
 
 // ─── WebSocket lifecycle ────────────────────────────────────────────
 
 
-export function stopKeepAlive() {
+export function stopKeepAlive(): void {
   if (keepAliveTimer) {
     clearInterval(keepAliveTimer);
     keepAliveTimer = null;
   }
 }
 
-export function startKeepAlive() {
+export function startKeepAlive(): void {
   stopKeepAlive();
   keepAliveTimer = setInterval(() => {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -42,7 +43,7 @@ export function startKeepAlive() {
   }, KEEPALIVE_INTERVAL_MS);
 }
 
-export function connectWebSocket(options: any = {}) {
+export function connectWebSocket(options: { silent?: boolean } = {}): void {
   const { silent = false } = options;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
     return;
@@ -93,7 +94,7 @@ export function connectWebSocket(options: any = {}) {
   };
 }
 
-export function scheduleReconnect(options: any = {}) {
+export function scheduleReconnect(options: { silent?: boolean } = {}): void {
   if (reconnectTimer) return;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
@@ -102,7 +103,7 @@ export function scheduleReconnect(options: any = {}) {
   }, reconnectDelay);
 }
 
-export function ensureConnected() {
+export function ensureConnected(): Promise<void> {
   return new Promise<void>((resolve) => {
     if (ws && ws.readyState === WebSocket.OPEN) {
       resolve();
@@ -125,16 +126,16 @@ export function ensureConnected() {
 
 // ─── Settings ────────────────────────────────────────────────────────
 
-export async function loadDaemonUrl() {
+export async function loadDaemonUrl(): Promise<void> {
   try {
     const stored = await chrome.storage.sync.get({ daemonUrl: DEFAULT_DAEMON_WS_URL });
-    setDaemonWsUrl(stored.daemonUrl);
+    setDaemonWsUrl((stored.daemonUrl || DEFAULT_DAEMON_WS_URL) as string);
   } catch {
     setDaemonWsUrl(DEFAULT_DAEMON_WS_URL);
   }
 }
 
-export function sendToDaemon(msg) {
+export function sendToDaemon(msg: unknown): void {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     console.error('[AgentBridge] Cannot send, not connected');
     return;
@@ -142,7 +143,12 @@ export function sendToDaemon(msg) {
   ws.send(JSON.stringify(msg));
 }
 
-export function sendCommandAndWait(session, action, args, timeoutMs = 30000) {
+export function sendCommandAndWait(
+  session: SessionName,
+  action: CommandAction,
+  args: CommandArgs | undefined,
+  timeoutMs = 30000
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const requestId = ++requestCounter;
     const timer = setTimeout(() => {
@@ -164,7 +170,7 @@ export function sendCommandAndWait(session, action, args, timeoutMs = 30000) {
 
 
 
-async function sendExtensionHello() {
+async function sendExtensionHello(): Promise<void> {
   try {
     sendToDaemon({
       type: 'hello',
@@ -175,19 +181,19 @@ async function sendExtensionHello() {
   }
 }
 
-export function isWebSocketConnected() {
+export function isWebSocketConnected(): boolean {
   return !!(ws && ws.readyState === WebSocket.OPEN);
 }
 
-export function closeWebSocket() {
+export function closeWebSocket(): void {
   if (ws) ws.close();
 }
 
-export function resetReconnectDelay() {
+export function resetReconnectDelay(): void {
   reconnectDelay = RECONNECT_DELAY_MS;
 }
 
-export function clearReconnectTimer() {
+export function clearReconnectTimer(): void {
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;

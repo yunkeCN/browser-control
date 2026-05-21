@@ -1,15 +1,17 @@
-export function resolveClickTargetForCdp(selector, options: any = {}) {
-  function localFindElement(sel) {
+type CdpTargetElement = any;
+
+export function resolveClickTargetForCdp(selector: string, options: any = {}): any {
+  function localFindElement(sel: string | null | undefined): CdpTargetElement | null {
     if (!sel) return null;
     try {
-      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
-      return document.querySelector(sel);
+        if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`) as CdpTargetElement | null;
+        return document.querySelector(sel) as CdpTargetElement | null;
     } catch {
       return null;
     }
   }
 
-  function localDescribeElement(el) {
+  function localDescribeElement(el: Element | null): any {
     if (!el || !el.tagName) return null;
     const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
     return {

@@ -170,15 +170,16 @@
     function snapshot(node, depth = 0) {
       if (depth > 50) return "";
       if (node.nodeType === Node.TEXT_NODE) {
-        const t = node.textContent.trim();
+        const t = (node.textContent || "").trim();
         return t ? `"${t.substring(0, 200)}"` : "";
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return "";
-      const tag = node.tagName.toLowerCase();
-      const cleaned = cleanElement(node);
+      const element = node;
+      const tag = element.tagName.toLowerCase();
+      const cleaned = cleanElement(element);
       const attrs = [...cleaned.attributes].map((a) => `${a.name}="${a.value}"`).join(" ");
       const children = [];
-      for (const child of node.childNodes) {
+      for (const child of element.childNodes) {
         children.push(snapshot(child, depth + 1));
       }
       const inner = children.filter(Boolean).join(" ");

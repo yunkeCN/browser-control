@@ -2,8 +2,9 @@ import { ARTIFACT_SCHEMA_VERSION, EXTENSION_BACKEND_NAME, createArtifactHint, ge
 import { activeSessions, getActiveTabId, getSessionTabs, sessionTabs, setActiveTab } from '../sessions';
 import { networkCaptures } from './network-cdp';
 import { performUpload } from '../page-runtime/upload-find';
+import type { CommandArgs, SessionName } from '../../shared/types';
 
-export async function handleUpload(args, session) {
+export async function handleUpload(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { selector, files } = args || {};
   if (!selector) throw new Error('selector is required for upload');
   if (!files || !files.length) throw new Error('files array is required for upload');
@@ -24,7 +25,7 @@ export async function handleUpload(args, session) {
   return result || { status: 'attempted', selector, fileCount: files.length };
 }
 
-export async function handleDownload(args, session) {
+export async function handleDownload(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { url, filename, saveAs = false } = args || {};
   if (!url) throw new Error('url is required for download');
   const downloadId = await chrome.downloads.download({ url, filename, saveAs });
@@ -33,13 +34,14 @@ export async function handleDownload(args, session) {
       chrome.downloads.onChanged.removeListener(listener);
       chrome.downloads.search({ id: downloadId }, items => resolve(items[0] || { id: downloadId, state: 'unknown' }));
     }, 30000);
-    const listener = (delta) => {
-      if (delta.id === downloadId && delta.state?.current) {
+    const listener = (delta: chrome.downloads.DownloadDelta) => {
+      const currentState = delta.state?.current;
+      if (delta.id === downloadId && currentState) {
         chrome.downloads.search({ id: downloadId }, items => {
-          if (delta.state.current === 'complete' || delta.state.current === 'interrupted') {
+          if (currentState === 'complete' || currentState === 'interrupted') {
             clearTimeout(timeout);
             chrome.downloads.onChanged.removeListener(listener);
-            resolve(items[0] || { id: downloadId, state: delta.state.current });
+            resolve(items[0] || { id: downloadId, state: currentState });
           }
         });
       }
@@ -72,14 +74,14 @@ export async function handleDownload(args, session) {
   };
 }
 
-export async function handleSaveAsPdf(args, session) {
+export async function handleSaveAsPdf(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const tabId = args?.tabId || getActiveTabId(session);
   if (!tabId) throw new Error('No active tab in session');
 
   const { paper_format = 'A4', landscape = false, scale = 1, print_background = false, file_name } = args || {};
 
   // Use chrome.debugger Page.printToPDF if available
-  let pdfData;
+  let pdfData!: string;
   try {
     await chrome.debugger.attach({ tabId }, '1.3');
     const result = await chrome.debugger.sendCommand({ tabId }, 'Page.printToPDF', {
@@ -121,7 +123,7 @@ export async function handleSaveAsPdf(args, session) {
   };
 }
 
-export async function handleListTabs(session) {
+export async function handleListTabs(session: SessionName): Promise<any> {
   const tabs = getSessionTabs(session);
   const tabInfos = [];
 
@@ -144,7 +146,7 @@ export async function handleListTabs(session) {
   return { session, tabs: tabInfos };
 }
 
-export async function handleCloseTab(args, session) {
+export async function handleCloseTab(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const tabId = args?.tabId || getActiveTabId(session);
   if (!tabId) throw new Error('No tab to close');
 
@@ -155,7 +157,7 @@ export async function handleCloseTab(args, session) {
   return { closed: tabId, session };
 }
 
-export async function handleCloseSession(session) {
+export async function handleCloseSession(session: SessionName): Promise<any> {
   const tabs = getSessionTabs(session);
 
   // Close all session tabs

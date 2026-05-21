@@ -3,6 +3,10 @@
 // changing runtime behavior during the mechanical JS -> TS migration.
 
 export type SessionName = string;
+export type RequestId = number | string;
+export type CommandArgs = Record<string, any>;
+export type CommandResult = any;
+
 export type CommandAction =
   | 'navigate'
   | 'snapshot'
@@ -26,18 +30,20 @@ export type CommandAction =
 
 export interface DaemonCommandMessage {
   type: 'command';
-  requestId: number | string;
+  requestId: RequestId;
   session: SessionName;
   action: CommandAction;
-  args?: Record<string, unknown>;
+  args?: CommandArgs;
 }
 
 export interface DaemonResponseMessage {
   type: 'response';
-  requestId: number | string;
+  requestId: RequestId;
   data?: unknown;
   error?: string;
 }
+
+export type DaemonMessage = DaemonCommandMessage | DaemonResponseMessage | CommandArgs;
 
 export interface ArtifactHint {
   schemaVersion: string;
@@ -60,4 +66,73 @@ export interface PendingRequest {
   resolve(value: unknown): void;
   reject(reason?: unknown): void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+export interface TabMetadata {
+  tabId?: number | null;
+  windowId?: number | null;
+  url?: string | null;
+  title?: string | null;
+}
+
+export interface ExtensionRuntimeMetadata {
+  layer: 'extension';
+  name: string;
+  version: string;
+  manifestVersion: number;
+  protocolVersion: string;
+  artifactSchemaVersion: string;
+  build: {
+    channel: 'source';
+    source: 'extension';
+  };
+  capabilities: readonly string[];
+}
+
+export interface NetworkCapture {
+  requests: NetworkRequest[];
+  filter?: string | null;
+  tabId?: number | null;
+  auto?: boolean;
+  includeResources?: boolean;
+  persistedAt?: string | null;
+  debuggerAttachedTabId?: number | null;
+}
+
+export interface NetworkRequest {
+  id: string;
+  status?: string;
+  webRequestId?: string;
+  cdpRequestId?: string;
+  url?: string;
+  method?: string | null;
+  requestHeaders?: Record<string, unknown> | null;
+  requestBody?: unknown;
+  responseHeaders?: unknown;
+  body?: string | null;
+  json?: unknown;
+  bodyError?: string | null;
+  bodyLength?: number;
+  base64Encoded?: boolean;
+  timestamp?: number;
+  timestampMs?: number;
+  wallTime?: number | null;
+  type?: string | null;
+  source?: string;
+  tabId?: number;
+  statusCode?: number;
+  statusText?: string;
+  mimeType?: string | null;
+  encodedDataLength?: number;
+  errorText?: string | null;
+  canceled?: boolean;
+}
+
+export interface ActionDebuggerLease {
+  debuggee?: any;
+  temporary?: boolean;
+  owner?: string;
+  error?: string;
+  recoverable?: boolean;
+  warnings?: string[];
 }

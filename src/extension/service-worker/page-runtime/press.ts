@@ -1,18 +1,20 @@
-export function performPress(key, selector, options: any = {}) {
-  function localFindElement(sel) {
+type PressElement = any;
+
+export function performPress(key: string, selector: string | null, options: any = {}): any {
+  function localFindElement(sel: string | null): PressElement | null {
     if (!sel) return null;
     try {
-      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
-      return document.querySelector(sel);
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`) as PressElement | null;
+      return document.querySelector(sel) as PressElement | null;
     } catch {
       return null;
     }
   }
-  function localDescribeElement(el) {
+  function localDescribeElement(el: Element | null): any {
     if (!el || !el.tagName) return null;
     return { tag: el.tagName.toLowerCase(), id: el.id || null, role: el.getAttribute?.('role') || null };
   }
-  function localModifiers(modifiers) {
+  function localModifiers(modifiers: unknown): KeyboardEventInit {
     const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
     return {
       altKey: list.some(m => /^alt$/i.test(m)),

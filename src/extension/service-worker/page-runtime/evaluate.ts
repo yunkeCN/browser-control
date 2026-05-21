@@ -1,5 +1,11 @@
-export function performEvaluate(code) {
-  function runEvaluationSource(source) {
+export function performEvaluate(code: unknown): any {
+  interface SerializeState {
+    warnings: string[];
+    truncated: boolean;
+    seen: WeakSet<object> | null;
+  }
+
+  function runEvaluationSource(source: string): any {
     const hasExplicitReturn = /\breturn\b/.test(source);
     if (!hasExplicitReturn) {
       try {
@@ -13,7 +19,7 @@ export function performEvaluate(code) {
     return eval('(async () => { ' + source + ' })()');
   }
 
-  function serializeEvaluationError(error) {
+  function serializeEvaluationError(error: any): any {
     return {
       error: error?.message || String(error),
       errorDetails: {
@@ -24,8 +30,8 @@ export function performEvaluate(code) {
     };
   }
 
-  function serializeEvaluationPayload(value) {
-    const state = { warnings: [], truncated: false, seen: typeof WeakSet !== 'undefined' ? new WeakSet() : null };
+  function serializeEvaluationPayload(value: any): any {
+    const state: SerializeState = { warnings: [], truncated: false, seen: typeof WeakSet !== 'undefined' ? new WeakSet<object>() : null };
     const result = serializeEvaluationValue(value, state, 0);
     const payload: any = { result };
     if (value === undefined) {
@@ -39,7 +45,7 @@ export function performEvaluate(code) {
     return payload;
   }
 
-  function serializeEvaluationValue(value, state, depth) {
+  function serializeEvaluationValue(value: any, state: SerializeState, depth: number): any {
     if (value === null) return null;
     const type = typeof value;
     if (type === 'string' || type === 'number' || type === 'boolean') return value;
@@ -96,7 +102,7 @@ export function performEvaluate(code) {
     for (const key of keys.slice(0, 100)) {
       try {
         output[key] = serializeEvaluationValue(value[key], state, depth + 1);
-      } catch (err) {
+      } catch (err: any) {
         output[key] = '[Unserializable: ' + (err?.message || err) + ']';
         state.warnings.push('Could not serialize property ' + key + '.');
       }

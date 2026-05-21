@@ -10,14 +10,15 @@ import { performSelectOption, performSetChecked } from '../page-runtime/select-c
 import { performWaitFor } from '../page-runtime/wait-for';
 import { performEvaluate } from '../page-runtime/evaluate';
 import { updateTabAndWaitForLoad } from '../navigation-helpers';
+import type { CommandArgs, SessionName } from '../../shared/types';
 
 // ─── Action handlers ─────────────────────────────────────────────────
 
-export async function handleNavigate(args, session) {
+export async function handleNavigate(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { url, newTab = true } = args || {};
   if (!url) throw new Error('url is required for navigate');
 
-  let tab;
+  let tab: any;
   if (newTab) {
     // Create an about:blank tab first so network capture can attach before the
     // target page starts loading. Otherwise early document/API requests are
@@ -52,7 +53,7 @@ export async function handleNavigate(args, session) {
   await setActiveTab(session, tab.id);
 
   const latestTab = tab.tab || tab;
-  const warnings = [];
+  const warnings: string[] = [];
   if (!tab.complete) {
     warnings.push(`Navigation did not reach tab status "complete" within ${tab.timeoutMs}ms; returning latest available tab metadata.`);
   }
@@ -72,7 +73,7 @@ export async function handleNavigate(args, session) {
   };
 }
 
-export async function handleSnapshot(args, session) {
+export async function handleSnapshot(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const tabId = args?.tabId || getActiveTabId(session);
   if (!tabId) throw new Error('No active tab in session');
 
@@ -86,7 +87,7 @@ export async function handleSnapshot(args, session) {
   return results[0]?.result || { elements: [], url: '' };
 }
 
-export async function handleClick(args, session) {
+export async function handleClick(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { selector, tabId: argTabId } = args || {};
   if (!selector) throw new Error('selector is required for click');
 
@@ -127,7 +128,7 @@ export async function handleClick(args, session) {
   return result;
 }
 
-export async function handleFill(args, session) {
+export async function handleFill(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { selector, value } = args || {};
   if (!selector) throw new Error('selector is required for fill');
   if (value === undefined) throw new Error('value is required for fill');
@@ -148,7 +149,7 @@ export async function handleFill(args, session) {
   return result;
 }
 
-export async function handlePress(args, session) {
+export async function handlePress(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { key, selector } = args || {};
   if (!key) throw new Error('key is required for press');
 
@@ -181,7 +182,7 @@ export async function handlePress(args, session) {
   return result;
 }
 
-export async function handleSelectOption(args, session) {
+export async function handleSelectOption(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { selector, value } = args || {};
   if (!selector) throw new Error('selector is required for select_option');
   if (value === undefined) throw new Error('value is required for select_option');
@@ -201,7 +202,7 @@ export async function handleSelectOption(args, session) {
   return result;
 }
 
-export async function handleSetChecked(args, session) {
+export async function handleSetChecked(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { selector, checked } = args || {};
   if (!selector) throw new Error('selector is required for set_checked');
   if (typeof checked !== 'boolean') throw new Error('checked is required for set_checked');
@@ -221,7 +222,7 @@ export async function handleSetChecked(args, session) {
   return result;
 }
 
-export async function handleWaitFor(args, session) {
+export async function handleWaitFor(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const tabId = args?.tabId || getActiveTabId(session);
   if (!tabId) throw new Error('No active tab in session');
   const { selector, text, state = 'visible', timeoutMs = 5000, expression } = args || {};
@@ -239,7 +240,7 @@ export async function handleWaitFor(args, session) {
   return result;
 }
 
-export async function handleFindTab(args, session) {
+export async function handleFindTab(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const query = args || {};
   const tabs = await chrome.tabs.query({});
   const urlNeedle = query.urlIncludes;
@@ -253,13 +254,13 @@ export async function handleFindTab(args, session) {
   }).map(tab => ({ id: tab.id, title: tab.title, url: tab.url, active: tab.active, windowId: tab.windowId }));
 
   if (query.attach !== false && candidates[0]) {
-    await setActiveTab(session, candidates[0].id);
+    await setActiveTab(session, candidates[0].id as number);
   }
 
   return { session, tabs: candidates, tab: candidates[0] || null };
 }
 
-export async function handleEvaluate(args, session) {
+export async function handleEvaluate(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { code } = args || {};
   if (!code) throw new Error('code is required for evaluate');
 
@@ -276,7 +277,7 @@ export async function handleEvaluate(args, session) {
   return results[0]?.result;
 }
 
-export async function handleScreenshot(args, session) {
+export async function handleScreenshot(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { format = 'png', quality, fullPage = false, file_name, fileName } = args || {};
   const tabId = args?.tabId || getActiveTabId(session);
   const tabMeta = await getTabMetadata(tabId);
@@ -316,7 +317,7 @@ export async function handleScreenshot(args, session) {
   };
 }
 
-export async function handleObserveCapture(args, session) {
+export async function handleObserveCapture(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const tabId = args?.tabId || getActiveTabId(session);
   if (!tabId) throw new Error('No active tab in session');
   const options = {
@@ -337,4 +338,3 @@ export async function handleObserveCapture(args, session) {
     ...result
   };
 }
-

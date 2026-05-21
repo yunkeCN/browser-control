@@ -25,8 +25,8 @@
         el("daemonStatus").textContent = connected ? "connected" : "disconnected";
         el("wsDot").className = "dot " + (connected ? "green" : "yellow");
         el("wsStatus").textContent = connected ? "open" : "closed";
-        el("sessionCount").textContent = status.sessionCount || 0;
-        el("tabCount").textContent = status.tabCount || 0;
+        el("sessionCount").textContent = String(status.sessionCount || 0);
+        el("tabCount").textContent = String(status.tabCount || 0);
         const container = el("sessionList");
         if (status.activeSessions && status.activeSessions.length > 0) {
           container.innerHTML = status.activeSessions.map((s) => `<span class="session-tag">\u{1F916} ${escapeHtml(s)}</span>`).join("");

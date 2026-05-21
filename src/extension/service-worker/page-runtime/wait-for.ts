@@ -1,8 +1,8 @@
-export function performWaitFor(options) {
+export function performWaitFor(options: any): Promise<any> {
   const { selector, text, state = 'visible', timeoutMs = 5000, expression } = options || {};
   const textNeedle = normalizeText(text);
   const hasText = text !== undefined && text !== null && textNeedle !== '';
-  function localFindElement(sel) {
+  function localFindElement(sel: string | null | undefined): Element | null {
     if (!sel) return null;
     try {
       if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
@@ -12,23 +12,23 @@ export function performWaitFor(options) {
     }
   }
   const started = Date.now();
-  function normalizeText(value) {
+  function normalizeText(value: unknown): string {
     return String(value ?? '').replace(/\s+/g, ' ').trim();
   }
-  function truncateText(value, max = 80) {
+  function truncateText(value: unknown, max = 80): string {
     const normalized = normalizeText(value);
     return normalized.length > max ? `${normalized.slice(0, max - 1)}…` : normalized;
   }
-  function getAttr(el, name) {
+  function getAttr(el: Element | null, name: string): string | null {
     return el?.getAttribute?.(name) ?? null;
   }
-  function hasAttr(el, name) {
+  function hasAttr(el: Element | null, name: string): boolean {
     return Boolean(el?.hasAttribute?.(name));
   }
-  function tagName(el) {
+  function tagName(el: Element | null): string {
     return String(el?.tagName || '').toLowerCase();
   }
-  function intersectsViewport(rect) {
+  function intersectsViewport(rect: DOMRect | null): boolean {
     if (!rect) return false;
     const width = rect.width ?? Math.max(0, (rect.right ?? 0) - (rect.left ?? 0));
     const height = rect.height ?? Math.max(0, (rect.bottom ?? 0) - (rect.top ?? 0));
@@ -38,9 +38,9 @@ export function performWaitFor(options) {
       (rect.bottom ?? 0) >= 0 && (rect.right ?? 0) >= 0 &&
       (rect.top ?? 0) <= viewportHeight && (rect.left ?? 0) <= viewportWidth;
   }
-  function excludedFromVisibleText(el) {
+  function excludedFromVisibleText(el: Element | null): boolean {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return true;
-    for (let current = el; current && current.nodeType === Node.ELEMENT_NODE; current = current.parentElement) {
+    for (let current: Element | null = el; current && current.nodeType === Node.ELEMENT_NODE; current = current.parentElement) {
       const tag = tagName(current);
       if (['script', 'style', 'template', 'noscript', 'meta', 'link'].includes(tag)) return true;
       const type = String(getAttr(current, 'type') || '').toLowerCase();
@@ -51,13 +51,13 @@ export function performWaitFor(options) {
     }
     return false;
   }
-  function appendAndMatch(accumulator, value) {
+  function appendAndMatch(accumulator: string, value: unknown): string {
     const normalized = normalizeText(value);
     if (!normalized) return accumulator;
     const next = normalizeText(`${accumulator} ${normalized}`).slice(-120000);
     return next;
   }
-  function pageHasVisibleText(needle) {
+  function pageHasVisibleText(needle: string): boolean {
     const root = document.body || document.documentElement;
     if (!root) return false;
     let visibleText = '';
@@ -101,13 +101,13 @@ export function performWaitFor(options) {
     }
     return false;
   }
-  function visible(el) {
+  function visible(el: Element | null): boolean {
     if (!el) return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
   }
-  function condition() {
+  function condition(): boolean {
     if (expression) {
       return Boolean(new Function(`return (${expression});`)());
     }
@@ -125,7 +125,7 @@ export function performWaitFor(options) {
           if (hasText) result.text = truncateText(text);
           return resolve(result);
         }
-      } catch (err) {
+      } catch (err: any) {
         return resolve({ error: err.message });
       }
       if (Date.now() - started >= timeoutMs) {

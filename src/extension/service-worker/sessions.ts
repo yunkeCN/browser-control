@@ -1,23 +1,25 @@
-export const sessionTabs = new Map();    // sessionName -> Set<tabId>
-export const activeSessions = new Map(); // sessionName -> { name, createdAt }
+import type { SessionName } from '../shared/types';
+
+export const sessionTabs = new Map<SessionName, Set<number>>();    // sessionName -> Set<tabId>
+export const activeSessions = new Map<SessionName, { name: string; createdAt: string }>(); // sessionName -> { name, createdAt }
 
 // ─── Tab & Session management ────────────────────────────────────────
 
-export function getSessionTabs(session) {
+export function getSessionTabs(session: SessionName): Set<number> {
   if (!sessionTabs.has(session)) {
     sessionTabs.set(session, new Set());
   }
-  return sessionTabs.get(session);
+  return sessionTabs.get(session)!;
 }
 
-export function getActiveTabId(session) {
+export function getActiveTabId(session: SessionName): number | null {
   const tabs = getSessionTabs(session);
   // Return the last tab in the set (most recently used)
   const arr = [...tabs];
   return arr.length > 0 ? arr[arr.length - 1] : null;
 }
 
-export async function setActiveTab(session, tabId) {
+export async function setActiveTab(session: SessionName, tabId: number): Promise<void> {
   const tabs = getSessionTabs(session);
   tabs.add(tabId);
 
@@ -34,4 +36,3 @@ export async function setActiveTab(session, tabId) {
     // Tab grouping may not be available
   }
 }
-

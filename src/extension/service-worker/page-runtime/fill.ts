@@ -1,14 +1,16 @@
-export function performFill(selector, value, options: any = {}) {
-  function localFindElement(sel) {
+type FillElement = any;
+
+export function performFill(selector: string, value: any, options: any = {}): any {
+  function localFindElement(sel: string | null | undefined): FillElement | null {
     if (!sel) return null;
     try {
-      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
-      return document.querySelector(sel);
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`) as FillElement | null;
+      return document.querySelector(sel) as FillElement | null;
     } catch {
       return null;
     }
   }
-  function localDescribeElement(el) {
+  function localDescribeElement(el: Element | null): any {
     if (!el || !el.tagName) return null;
     return {
       tag: el.tagName.toLowerCase(),
@@ -17,19 +19,19 @@ export function performFill(selector, value, options: any = {}) {
       type: el.getAttribute?.('type') || null
     };
   }
-  function isSensitiveElement(el) {
+  function isSensitiveElement(el: FillElement): boolean {
     const haystack = [el.getAttribute?.('type'), el.getAttribute?.('name'), el.id, el.getAttribute?.('autocomplete'), el.getAttribute?.('aria-label'), el.getAttribute?.('placeholder')]
       .filter(Boolean).join(' ').toLowerCase();
     return /\b(password|passwd|token|secret|api[-_ ]?key|access[-_ ]?key|credential)\b/.test(haystack);
   }
-  function valueSummary(el, rawValue) {
+  function valueSummary(el: FillElement, rawValue: unknown): any {
     return {
       length: String(rawValue ?? '').length,
       redacted: isSensitiveElement(el) ? true : undefined,
       value: isSensitiveElement(el) ? undefined : String(rawValue ?? '').slice(0, 100)
     };
   }
-  function dispatchInput(el, inputType, data) {
+  function dispatchInput(el: FillElement, inputType: string, data: string | null): void {
     const InputCtor = typeof InputEvent === 'function' ? InputEvent : Event;
     try {
       el.dispatchEvent(new InputCtor('beforeinput', { bubbles: true, cancelable: true, inputType, data }));
@@ -38,7 +40,7 @@ export function performFill(selector, value, options: any = {}) {
       el.dispatchEvent(new Event('input', { bubbles: true, cancelable: true }));
     }
   }
-  function commitFill(el, commit) {
+  function commitFill(el: FillElement, commit: string): void {
     if (commit === 'none') return;
     if (commit === 'blur') {
       el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
@@ -63,7 +65,7 @@ export function performFill(selector, value, options: any = {}) {
   const commit = options?.commit || 'change';
   const focusBefore = localDescribeElement(document.activeElement);
   const beforeLength = String(el.value ?? el.textContent ?? '').length;
-  const warnings = [];
+  const warnings: string[] = [];
 
   // Scroll into view and focus
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
@@ -83,7 +85,7 @@ export function performFill(selector, value, options: any = {}) {
     }
     // Clear existing content then insert
     if (document.execCommand) {
-      if (clear) document.execCommand('selectAll', false, null);
+      if (clear) document.execCommand('selectAll', false, null as any);
       document.execCommand('insertText', false, value);
     } else {
       el.textContent = clear ? value : `${el.textContent || ''}${value}`;
@@ -109,7 +111,7 @@ export function performFill(selector, value, options: any = {}) {
         el.value = nextValue;
         warnings.push('Native value setter was unavailable; used direct assignment.');
       }
-    } catch (err) {
+    } catch (err: any) {
       if (clear) el.value = '';
       el.value = nextValue;
       warnings.push(`Native value setter failed; used direct assignment (${err?.name || 'Error'}).`);

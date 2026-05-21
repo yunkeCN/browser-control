@@ -1,9 +1,11 @@
-export function performSelectOption(selector, value) {
-  function localFindElement(sel) {
+type MutableFormElement = any;
+
+export function performSelectOption(selector: string, value: unknown): any {
+  function localFindElement(sel: string): MutableFormElement | null {
     if (!sel) return null;
     try {
-      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
-      return document.querySelector(sel);
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`) as MutableFormElement | null;
+      return document.querySelector(sel) as MutableFormElement | null;
     } catch {
       return null;
     }
@@ -24,12 +26,12 @@ export function performSelectOption(selector, value) {
   return { selected: true, selector, value: Array.from((el as HTMLSelectElement).selectedOptions).map(o => o.value) };
 }
 
-export function performSetChecked(selector, checked) {
-  function localFindElement(sel) {
+export function performSetChecked(selector: string, checked: boolean): any {
+  function localFindElement(sel: string): MutableFormElement | null {
     if (!sel) return null;
     try {
-      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`);
-      return document.querySelector(sel);
+      if (String(sel).startsWith('@e')) return document.querySelector(`[data-agent-id="${sel}"]`) as MutableFormElement | null;
+      return document.querySelector(sel) as MutableFormElement | null;
     } catch {
       return null;
     }

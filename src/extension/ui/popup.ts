@@ -1,8 +1,15 @@
 // Browser Control — Popup Script
 
-const el = (id) => document.getElementById(id)!;
+interface PopupStatus {
+  connected: boolean;
+  sessionCount: number;
+  activeSessions: string[];
+  tabCount: number;
+}
 
-async function refreshStatus() {
+const el = (id: string): HTMLElement => document.getElementById(id)!;
+
+async function refreshStatus(): Promise<void> {
   try {
     const status = await chrome.runtime.sendMessage({ type: 'getStatus' });
     updateUI(status);
@@ -11,21 +18,21 @@ async function refreshStatus() {
   }
 }
 
-function updateUI(status) {
+function updateUI(status: PopupStatus): void {
   const connected = status.connected;
 
   el('daemonDot').className = 'dot ' + (connected ? 'green' : 'red');
   el('daemonStatus').textContent = connected ? 'connected' : 'disconnected';
   el('wsDot').className = 'dot ' + (connected ? 'green' : 'yellow');
   el('wsStatus').textContent = connected ? 'open' : 'closed';
-  el('sessionCount').textContent = status.sessionCount || 0;
-  el('tabCount').textContent = status.tabCount || 0;
+  el('sessionCount').textContent = String(status.sessionCount || 0);
+  el('tabCount').textContent = String(status.tabCount || 0);
 
   // Render session list
   const container = el('sessionList');
   if (status.activeSessions && status.activeSessions.length > 0) {
     container.innerHTML = status.activeSessions
-      .map(s => `<span class="session-tag">🤖 ${escapeHtml(s)}</span>`)
+      .map((s: string) => `<span class="session-tag">🤖 ${escapeHtml(s)}</span>`)
       .join('');
   } else {
     container.innerHTML = '';
@@ -35,7 +42,7 @@ function updateUI(status) {
   (el('btnDisconnect') as HTMLButtonElement).disabled = !connected;
 }
 
-function escapeHtml(str) {
+function escapeHtml(str: string): string {
   const div = document.createElement('div');
   div.textContent = str;
   return div.innerHTML;

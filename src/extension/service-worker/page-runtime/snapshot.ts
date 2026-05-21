@@ -2,15 +2,15 @@
 
 export function getAccessibilitySnapshot() {
   // Build a simplified accessibility tree
-  function buildA11yTree(node, depth = 0, maxDepth = 20) {
+  function buildA11yTree(node: Node, depth = 0, maxDepth = 20): any[] | null {
     if (depth > maxDepth) return null;
 
-    const elements = [];
+    const elements: any[] = [];
     const walker = document.createTreeWalker(
       node,
       NodeFilter.SHOW_ELEMENT,
       {
-        acceptNode: (el) => {
+        acceptNode: (el: Node) => {
           const element = el as Element;
           // Only include visible, interactable elements
           const rect = element.getBoundingClientRect();
@@ -34,7 +34,7 @@ export function getAccessibilitySnapshot() {
     );
 
     let lastId = 0;
-    const result = [];
+    const result: any[] = [];
 
     while (walker.nextNode()) {
       const el = walker.currentNode as any;
@@ -57,7 +57,7 @@ export function getAccessibilitySnapshot() {
       let cssSelector = tag;
       if (el.id) cssSelector = `#${CSS.escape(el.id)}`;
       else if (el.className && typeof el.className === 'string') {
-        const cls = el.className.trim().split(/\s+/).slice(0, 2).map(c => CSS.escape(c)).join('.');
+        const cls = el.className.trim().split(/\s+/).slice(0, 2).map((c: string) => CSS.escape(c)).join('.');
         if (cls) cssSelector = `${tag}.${cls}`;
       }
 
@@ -91,10 +91,10 @@ export function getAccessibilitySnapshot() {
     return result;
   }
 
-  function inferRole(el) {
+  function inferRole(el: any): string {
     const tag = el.tagName.toLowerCase();
     const type = el.getAttribute('type');
-    const roleMap = {
+    const roleMap: Record<string, string> = {
       a: 'link', button: 'button', input: type === 'checkbox' ? 'checkbox' :
         type === 'radio' ? 'radio' : type === 'submit' ? 'button' : 'textbox',
       select: 'combobox', textarea: 'textbox', img: 'img',
@@ -106,7 +106,7 @@ export function getAccessibilitySnapshot() {
     return roleMap[tag] || 'generic';
   }
 
-  function getVisibleText(el) {
+  function getVisibleText(el: any): string {
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el.value || el.placeholder || '';
     if (el.tagName === 'IMG') return el.alt || '';
     const text = el.textContent?.trim();

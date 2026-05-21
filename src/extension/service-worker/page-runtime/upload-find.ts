@@ -1,17 +1,19 @@
-export function performUpload(selector, files) {
-  function localFindElement(sel) {
+type FileInputElement = any;
+
+export function performUpload(selector: string, files: unknown): any {
+  function localFindElement(sel: string): FileInputElement | null {
     // Support @e references (accessibility tree IDs)
     if (sel.startsWith('@e')) {
       // @e references point to elements by their position in the snapshot
       // We need to rebuild the tree to find them — for now use a marker approach
       // This is handled by tagging elements during snapshot
       // Fallback: try to find by data-agent-id
-      return document.querySelector(`[data-agent-id="${sel}"]`);
+      return document.querySelector(`[data-agent-id="${sel}"]`) as FileInputElement | null;
     }
 
     // CSS selector
     try {
-      return document.querySelector(sel);
+      return document.querySelector(sel) as FileInputElement | null;
     } catch {
       return null;
     }

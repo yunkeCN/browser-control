@@ -28,7 +28,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // Listen for daemon URL changes in settings
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.daemonUrl) {
-    setDaemonWsUrl(changes.daemonUrl.newValue || DEFAULT_DAEMON_WS_URL);
+    setDaemonWsUrl((changes.daemonUrl.newValue || DEFAULT_DAEMON_WS_URL) as string);
     // Reconnect with new URL
     stopKeepAlive();
     closeWebSocket();

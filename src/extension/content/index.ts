@@ -6,7 +6,7 @@ import { performClick, performFill, performPress, performSelectOption, performSe
 // Communicates with the service worker via chrome.runtime messaging.
 
 // Listen for commands from the service worker (relayed from daemon)
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg: any, sender, sendResponse) => {
   if (msg.type === 'ping') {
     sendResponse({ ok: true, url: window.location.href });
     return true;
@@ -15,12 +15,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'exec') {
     handleExec(msg.action, msg.args)
       .then(result => sendResponse({ data: result }))
-      .catch(err => sendResponse({ error: err.message }));
+      .catch((err: any) => sendResponse({ error: err.message }));
     return true; // keep channel open for async
   }
 });
 
-export async function handleExec(action, args) {
+export async function handleExec(action: string, args: any): Promise<any> {
   switch (action) {
     case 'getSnapshot':
       return getAccessibilitySnapshot(args?.maxDepth);

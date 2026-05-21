@@ -2,10 +2,11 @@ import { sendToDaemon, pendingRequests } from './transport';
 import { handleNavigate, handleSnapshot, handleClick, handleFill, handlePress, handleSelectOption, handleSetChecked, handleWaitFor, handleFindTab, handleEvaluate, handleScreenshot, handleObserveCapture } from './handlers/navigation-actions';
 import { handleNetwork } from './handlers/network-cdp';
 import { handleUpload, handleDownload, handleSaveAsPdf, handleListTabs, handleCloseTab, handleCloseSession } from './handlers/artifacts-tabs';
+import type { CommandAction, CommandArgs, CommandResult, RequestId, SessionName } from '../shared/types';
 
 // ─── Message routing ─────────────────────────────────────────────────
 
-export function handleDaemonMessage(msg) {
+export function handleDaemonMessage(msg: any): void {
   const { type, requestId, session, action, args } = msg;
 
   if (type === 'response' && requestId) {
@@ -24,7 +25,7 @@ export function handleDaemonMessage(msg) {
 
   // Incoming command from daemon
   if (type === 'command') {
-    executeCommand(requestId, session, action, args).catch(err => {
+    executeCommand(requestId, session, action, args).catch((err: any) => {
       sendToDaemon({
         type: 'response',
         requestId,
@@ -36,9 +37,14 @@ export function handleDaemonMessage(msg) {
 
 // ─── Command execution ──────────────────────────────────────────────
 
-export async function executeCommand(requestId, session, action, args) {
+export async function executeCommand(
+  requestId: RequestId,
+  session: SessionName,
+  action: CommandAction,
+  args: CommandArgs = {}
+): Promise<void> {
   try {
-    let result;
+    let result: CommandResult;
     switch (action) {
       case 'navigate':
         result = await handleNavigate(args, session);
@@ -106,7 +112,7 @@ export async function executeCommand(requestId, session, action, args) {
       requestId,
       data: result
     });
-  } catch (err) {
+  } catch (err: any) {
     sendToDaemon({
       type: 'response',
       requestId,

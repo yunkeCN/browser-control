@@ -1,14 +1,16 @@
 // ─── Accessibility Tree Snapshot ─────────────────────────────────────
 
-export function getAccessibilitySnapshot(maxDepth = 20) {
-  const elements = [];
+type SnapshotElement = Element & HTMLElement & HTMLInputElement & HTMLSelectElement;
+
+export function getAccessibilitySnapshot(maxDepth = 20): any {
+  const elements: any[] = [];
   let counter = 0;
 
-  function walk(node, depth) {
+  function walk(node: Node, depth: number): void {
     if (depth > maxDepth) return;
     if (node.nodeType !== Node.ELEMENT_NODE) return;
 
-    const el = node;
+    const el = node as SnapshotElement;
     const tag = el.tagName.toLowerCase();
     const rect = el.getBoundingClientRect();
     const style = window.getComputedStyle(el);
@@ -66,13 +68,13 @@ export function getAccessibilitySnapshot(maxDepth = 20) {
   };
 }
 
-export function getRole(el) {
+export function getRole(el: SnapshotElement): string {
   const explicit = el.getAttribute('role');
   if (explicit) return explicit;
 
   const tag = el.tagName.toLowerCase();
   const type = (el.getAttribute('type') || '').toLowerCase();
-  const roleMap = {
+  const roleMap: Record<string, string> = {
     a: 'link', button: 'button',
     input: type === 'checkbox' ? 'checkbox' : type === 'radio' ? 'radio' :
            type === 'submit' || type === 'button' ? 'button' : 'textbox',
@@ -87,7 +89,7 @@ export function getRole(el) {
   return roleMap[tag] || 'generic';
 }
 
-export function getAccessibleName(el) {
+export function getAccessibleName(el: SnapshotElement): string {
   return el.getAttribute('aria-label') ||
          el.getAttribute('aria-labelledby') ||
          el.getAttribute('title') ||
@@ -97,7 +99,7 @@ export function getAccessibleName(el) {
          '';
 }
 
-export function getVisibleText(el) {
+export function getVisibleText(el: SnapshotElement): string {
   if (['input', 'textarea'].includes(el.tagName.toLowerCase())) {
     return el.value || el.placeholder || '';
   }
@@ -121,21 +123,21 @@ export function getVisibleText(el) {
   return '';
 }
 
-export function buildCssSelector(el) {
+export function buildCssSelector(el: SnapshotElement): string {
   if (el.id) return `#${CSS.escape(el.id)}`;
 
   const tag = el.tagName.toLowerCase();
   const classes = (typeof el.className === 'string')
-    ? el.className.trim().split(/\s+/).filter(c => c && !c.match(/^\d/)).slice(0, 2)
+    ? el.className.trim().split(/\s+/).filter((c: string) => c && !c.match(/^\d/)).slice(0, 2)
     : [];
 
   if (classes.length > 0) {
-    return `${tag}.${classes.map(c => CSS.escape(c)).join('.')}`;
+    return `${tag}.${classes.map((c: string) => CSS.escape(c)).join('.')}`;
   }
 
   // Use nth-child for elements without good identifiers
   if (el.parentElement) {
-    const siblings = [...el.parentElement.children].filter(c => c.tagName === el.tagName);
+    const siblings = [...el.parentElement.children].filter((c: Element) => c.tagName === el.tagName);
     if (siblings.length > 1 && siblings.includes(el)) {
       const index = siblings.indexOf(el) + 1;
       return `${tag}:nth-of-type(${index})`;
@@ -147,11 +149,11 @@ export function buildCssSelector(el) {
 
 // ─── DOM Snapshot (Playwright-style) ──────────────────────────────────
 
-export function getDomSnapshot() {
+export function getDomSnapshot(): string {
   const serializer = new XMLSerializer();
 
-  function cleanElement(el) {
-    const clone = el.cloneNode(false);
+  function cleanElement(el: Element): Element {
+    const clone = el.cloneNode(false) as Element;
     // Only keep semantic attributes
     const keepAttrs = ['id', 'class', 'type', 'name', 'value', 'placeholder',
       'href', 'src', 'alt', 'title', 'aria-label', 'aria-role', 'role',
@@ -165,20 +167,21 @@ export function getDomSnapshot() {
     return clone;
   }
 
-  function snapshot(node, depth = 0) {
+  function snapshot(node: Node, depth = 0): string {
     if (depth > 50) return '';
     if (node.nodeType === Node.TEXT_NODE) {
-      const t = node.textContent.trim();
+      const t = (node.textContent || '').trim();
       return t ? `"${t.substring(0, 200)}"` : '';
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
 
-    const tag = node.tagName.toLowerCase();
-    const cleaned = cleanElement(node);
+    const element = node as Element;
+    const tag = element.tagName.toLowerCase();
+    const cleaned = cleanElement(element);
     const attrs = [...cleaned.attributes].map(a => `${a.name}="${a.value}"`).join(' ');
 
-    const children = [];
-    for (const child of node.childNodes) {
+    const children: string[] = [];
+    for (const child of element.childNodes) {
       children.push(snapshot(child, depth + 1));
     }
 
@@ -191,4 +194,3 @@ export function getDomSnapshot() {
 
   return snapshot(document.body);
 }
-

@@ -7,8 +7,8 @@ export function captureViewportTextObservation(options: any = {}) {
     scrollX: window.scrollX,
     scrollY: window.scrollY
   };
-  const textRuns = [];
-  const visibleParts = [];
+  const textRuns: any[] = [];
+  const visibleParts: string[] = [];
   let visibleTextChars = 0;
   let truncated = false;
   let counter = Array.from(document.querySelectorAll('[data-agent-id^="@e"]')).reduce((max, el) => {
@@ -16,21 +16,21 @@ export function captureViewportTextObservation(options: any = {}) {
     return match ? Math.max(max, Number(match[1])) : max;
   }, 0);
 
-  function normalizeText(text) {
+  function normalizeText(text: unknown): string {
     return String(text || '').replace(/\s+/g, ' ').trim();
   }
 
-  function isSecretLike(text) {
+  function isSecretLike(text: unknown): boolean {
     return /(?:bearer|token|secret|password|passwd|api[_-]?key|sk-[a-z0-9_-]{12,})/i.test(String(text || ''));
   }
 
-  function redactText(text) {
+  function redactText(text: unknown): string {
     const normalized = normalizeText(text);
     if (!normalized) return '';
     return isSecretLike(normalized) ? '[redacted]' : normalized;
   }
 
-  function rectToObject(rect) {
+  function rectToObject(rect: DOMRect): { x: number; y: number; width: number; height: number } {
     return {
       x: Math.round(rect.x + window.scrollX),
       y: Math.round(rect.y + window.scrollY),
@@ -39,11 +39,11 @@ export function captureViewportTextObservation(options: any = {}) {
     };
   }
 
-  function intersectsViewport(rect) {
+  function intersectsViewport(rect: DOMRect): boolean {
     return rect.width > 0 && rect.height > 0 && rect.bottom >= 0 && rect.right >= 0 && rect.top <= window.innerHeight && rect.left <= window.innerWidth;
   }
 
-  function visibleElement(el) {
+  function visibleElement(el: Element | null): boolean {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
     const tag = el.tagName.toLowerCase();
     if (['script', 'style', 'template', 'noscript', 'meta', 'link'].includes(tag)) return false;
@@ -54,7 +54,7 @@ export function captureViewportTextObservation(options: any = {}) {
     return intersectsViewport(rect) || ['input', 'textarea', 'select', 'option'].includes(tag);
   }
 
-  function ensureAgentId(el) {
+  function ensureAgentId(el: Element | null): string | null {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
     let id = el.getAttribute('data-agent-id');
     if (!id) {
@@ -64,20 +64,20 @@ export function captureViewportTextObservation(options: any = {}) {
     return id;
   }
 
-  function cssSelector(el) {
+  function cssSelector(el: Element | null): string | null {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
     const tag = el.tagName.toLowerCase();
     if (el.id) return `#${CSS.escape(el.id)}`;
     const testId = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
     if (testId) return `[data-testid="${CSS.escape(testId)}"]`;
     if (typeof el.className === 'string' && el.className.trim()) {
-      const cls = el.className.trim().split(/\s+/).slice(0, 2).map(c => CSS.escape(c)).join('.');
+      const cls = el.className.trim().split(/\s+/).slice(0, 2).map((c: string) => CSS.escape(c)).join('.');
       if (cls) return `${tag}.${cls}`;
     }
     return tag;
   }
 
-  function roleFor(el) {
+  function roleFor(el: Element | null): string | null {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
     const explicit = el.getAttribute('role');
     if (explicit) return explicit;
@@ -97,7 +97,7 @@ export function captureViewportTextObservation(options: any = {}) {
     return null;
   }
 
-  function addRun(text, rect, el) {
+  function addRun(text: unknown, rect: DOMRect, el: Element | null): void {
     if (textRuns.length >= maxTextRuns) {
       truncated = true;
       return;

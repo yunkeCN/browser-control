@@ -1,19 +1,26 @@
 // ─── Element interaction functions ────────────────────────────────────
 
-export function findElement(selector) {
+type AgentElement = any;
+interface EvaluationSerializeState {
+  warnings: string[];
+  truncated: boolean;
+  seen: WeakSet<object> | null;
+}
+
+export function findElement(selector: string): AgentElement | null {
   // @e reference
   if (selector.startsWith('@e')) {
-    return document.querySelector(`[data-agent-id="${selector}"]`);
+    return document.querySelector(`[data-agent-id="${selector}"]`) as AgentElement | null;
   }
   // CSS selector
   try {
-    return document.querySelector(selector);
+    return document.querySelector(selector) as AgentElement | null;
   } catch {
     return null;
   }
 }
 
-export function performClick(selector, options: any = {}) {
+export function performClick(selector: string, options: any = {}): any {
   const strategy = options?.strategy || 'dom_pointer';
   if (strategy === 'auto' || strategy === 'dom_pointer') {
     return performDomPointerClick(selector, { ...options, strategyUsed: 'dom_pointer' });
@@ -24,7 +31,7 @@ export function performClick(selector, options: any = {}) {
   return { error: `Unsupported click strategy in content context: ${strategy}` };
 }
 
-export function performDomPointerClick(selector, options: any = {}) {
+export function performDomPointerClick(selector: string, options: any = {}): any {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
 
@@ -134,7 +141,7 @@ export function performDomPointerClick(selector, options: any = {}) {
   };
 }
 
-export function performElementClick(selector) {
+export function performElementClick(selector: string): any {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
   if (typeof el.click !== 'function') return { error: `Element cannot be clicked directly: ${selector}` };
@@ -153,13 +160,13 @@ export function performElementClick(selector) {
   };
 }
 
-export function normalizeMouseButton(button) {
+export function normalizeMouseButton(button: unknown): number {
   if (button === 'middle') return 1;
   if (button === 'right') return 2;
   return 0;
 }
 
-export function normalizeModifiers(modifiers) {
+export function normalizeModifiers(modifiers: unknown): MouseEventInit {
   const list = Array.isArray(modifiers) ? modifiers.map(String) : [];
   return {
     altKey: list.some(m => /^alt$/i.test(m)),
@@ -169,7 +176,7 @@ export function normalizeModifiers(modifiers) {
   };
 }
 
-export function describeElement(el) {
+export function describeElement(el: Element | null): any {
   if (!el || !el.tagName) return null;
   const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
   return {
@@ -187,7 +194,7 @@ export function describeElement(el) {
   };
 }
 
-export function performFill(selector, value, options: any = {}) {
+export function performFill(selector: string, value: any, options: any = {}): any {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
 
@@ -202,9 +209,9 @@ export function performFill(selector, value, options: any = {}) {
   const commit = options?.commit || 'change';
   const beforeLength = String(el.value ?? el.textContent ?? '').length;
   const sensitive = isSensitiveFillElement(el);
-  const warnings = [];
+  const warnings: string[] = [];
 
-  function summary(rawValue) {
+  function summary(rawValue: unknown): any {
     return {
       length: String(rawValue ?? '').length,
       redacted: sensitive ? true : undefined,
@@ -212,7 +219,7 @@ export function performFill(selector, value, options: any = {}) {
     };
   }
 
-  function dispatchInput(inputType, data) {
+  function dispatchInput(inputType: string, data: string | null): void {
     const InputCtor = typeof InputEvent === 'function' ? InputEvent : Event;
     try {
       el.dispatchEvent(new InputCtor('beforeinput', { bubbles: true, cancelable: true, inputType, data }));
@@ -238,7 +245,7 @@ export function performFill(selector, value, options: any = {}) {
     el.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }));
   }
 
-  function result(mode, rawValue) {
+  function result(mode: string, rawValue: unknown): any {
     return {
       filled: true,
       mode,
@@ -255,7 +262,7 @@ export function performFill(selector, value, options: any = {}) {
     };
   }
 
-  function setInputLikeValue(nextValue) {
+  function setInputLikeValue(nextValue: unknown): any {
     const proto = tag === 'input' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
     const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
     try {
@@ -267,7 +274,7 @@ export function performFill(selector, value, options: any = {}) {
         el.value = nextValue;
         warnings.push('Native value setter was unavailable; used direct assignment.');
       }
-    } catch (err) {
+    } catch (err: any) {
       if (clear) el.value = '';
       el.value = nextValue;
       warnings.push(`Native value setter failed; used direct assignment (${err?.name || 'Error'}).`);
@@ -291,7 +298,7 @@ export function performFill(selector, value, options: any = {}) {
 
   if (isContentEditable) {
     // Rich text editor
-    const selection = window.getSelection();
+    const selection = window.getSelection()!;
     const range = document.createRange();
     if (clear) {
       range.selectNodeContents(el);
@@ -303,7 +310,7 @@ export function performFill(selector, value, options: any = {}) {
     selection.addRange(range);
 
     if (document.execCommand) {
-      if (clear) document.execCommand('selectAll', false, null);
+      if (clear) document.execCommand('selectAll', false, null as any);
       document.execCommand('insertText', false, value);
     } else {
       // Modern approach
@@ -343,13 +350,13 @@ export function performFill(selector, value, options: any = {}) {
   return result('value', el.value);
 }
 
-export function isSensitiveFillElement(el) {
+export function isSensitiveFillElement(el: AgentElement): boolean {
   const haystack = [el.getAttribute?.('type'), el.getAttribute?.('name'), el.id, el.getAttribute?.('autocomplete'), el.getAttribute?.('aria-label'), el.getAttribute?.('placeholder')]
     .filter(Boolean).join(' ').toLowerCase();
   return /\b(password|passwd|token|secret|api[-_ ]?key|access[-_ ]?key|credential)\b/.test(haystack);
 }
 
-export function performPress(key, selector, options: any = {}) {
+export function performPress(key: string, selector: string | null, options: any = {}): any {
   if (!key) return { error: 'key is required for press' };
   const target = selector ? findElement(selector) : document.activeElement || document.body;
   if (!target) return { error: selector ? `Element not found: ${selector}` : 'No focused element' };
@@ -381,7 +388,7 @@ export function performPress(key, selector, options: any = {}) {
   };
 }
 
-export function performSelectOption(selector, value) {
+export function performSelectOption(selector: string, value: unknown): any {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
   if (el.tagName.toLowerCase() !== 'select') return { error: `Element is not a select: ${selector}` };
@@ -398,7 +405,7 @@ export function performSelectOption(selector, value) {
   return { selected: true, selector, value: Array.from((el as HTMLSelectElement).selectedOptions).map(o => o.value) };
 }
 
-export function performSetChecked(selector, checked) {
+export function performSetChecked(selector: string, checked: boolean): any {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
   if (!['checkbox', 'radio'].includes((el.type || '').toLowerCase())) return { error: `Element is not checkable: ${selector}` };
@@ -411,28 +418,28 @@ export function performSetChecked(selector, checked) {
   return { checked: el.checked, selector };
 }
 
-export function performWaitFor(options) {
+export function performWaitFor(options: any): Promise<any> {
   const { selector, text, state = 'visible', timeoutMs = 5000, expression } = options || {};
   const textNeedle = normalizeText(text);
   const hasText = text !== undefined && text !== null && textNeedle !== '';
   const started = Date.now();
-  function normalizeText(value) {
+  function normalizeText(value: unknown): string {
     return String(value ?? '').replace(/\s+/g, ' ').trim();
   }
-  function truncateText(value, max = 80) {
+  function truncateText(value: unknown, max = 80): string {
     const normalized = normalizeText(value);
     return normalized.length > max ? `${normalized.slice(0, max - 1)}…` : normalized;
   }
-  function getAttr(el, name) {
+  function getAttr(el: Element | null, name: string): string | null {
     return el?.getAttribute?.(name) ?? null;
   }
-  function hasAttr(el, name) {
+  function hasAttr(el: Element | null, name: string): boolean {
     return Boolean(el?.hasAttribute?.(name));
   }
-  function tagName(el) {
+  function tagName(el: Element | null): string {
     return String(el?.tagName || '').toLowerCase();
   }
-  function intersectsViewport(rect) {
+  function intersectsViewport(rect: DOMRect | null): boolean {
     if (!rect) return false;
     const width = rect.width ?? Math.max(0, (rect.right ?? 0) - (rect.left ?? 0));
     const height = rect.height ?? Math.max(0, (rect.bottom ?? 0) - (rect.top ?? 0));
@@ -442,9 +449,9 @@ export function performWaitFor(options) {
       (rect.bottom ?? 0) >= 0 && (rect.right ?? 0) >= 0 &&
       (rect.top ?? 0) <= viewportHeight && (rect.left ?? 0) <= viewportWidth;
   }
-  function excludedFromVisibleText(el) {
+  function excludedFromVisibleText(el: Element | null): boolean {
     if (!el || el.nodeType !== Node.ELEMENT_NODE) return true;
-    for (let current = el; current && current.nodeType === Node.ELEMENT_NODE; current = current.parentElement) {
+    for (let current: Element | null = el; current && current.nodeType === Node.ELEMENT_NODE; current = current.parentElement) {
       const tag = tagName(current);
       if (['script', 'style', 'template', 'noscript', 'meta', 'link'].includes(tag)) return true;
       const type = String(getAttr(current, 'type') || '').toLowerCase();
@@ -455,12 +462,12 @@ export function performWaitFor(options) {
     }
     return false;
   }
-  function appendAndMatch(accumulator, value) {
+  function appendAndMatch(accumulator: string, value: unknown): string {
     const normalized = normalizeText(value);
     if (!normalized) return accumulator;
     return normalizeText(`${accumulator} ${normalized}`).slice(-120000);
   }
-  function pageHasVisibleText(needle) {
+  function pageHasVisibleText(needle: string): boolean {
     const root = document.body || document.documentElement;
     if (!root) return false;
     let visibleText = '';
@@ -504,13 +511,13 @@ export function performWaitFor(options) {
     }
     return false;
   }
-  function visible(el) {
+  function visible(el: Element | null): boolean {
     if (!el) return false;
     const style = window.getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
   }
-  function condition() {
+  function condition(): boolean {
     if (expression) return Boolean(new Function(`return (${expression});`)());
     if (hasText) return pageHasVisibleText(textNeedle);
     const el = selector ? findElement(selector) : null;
@@ -526,7 +533,7 @@ export function performWaitFor(options) {
           if (hasText) result.text = truncateText(text);
           return resolve(result);
         }
-      } catch (err) {
+      } catch (err: any) {
         return resolve({ error: err.message });
       }
       if (Date.now() - started >= timeoutMs) {
@@ -539,7 +546,7 @@ export function performWaitFor(options) {
   });
 }
 
-export function performUpload(selector, files) {
+export function performUpload(selector: string, files: unknown): any {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
   if (el.tagName.toLowerCase() !== 'input' || el.type !== 'file') return { error: 'Element is not a file input' };
@@ -552,7 +559,7 @@ export function performUpload(selector, files) {
   };
 }
 
-export function performEvaluate(code) {
+export function performEvaluate(code: unknown): any {
   const source = String(code ?? '');
   try {
     const result = runEvaluationSource(source);
@@ -564,7 +571,7 @@ export function performEvaluate(code) {
   }
 }
 
-export function runEvaluationSource(source) {
+export function runEvaluationSource(source: string): any {
   const hasExplicitReturn = /\breturn\b/.test(source);
   if (!hasExplicitReturn) {
     try {
@@ -576,7 +583,7 @@ export function runEvaluationSource(source) {
   return eval(`(async () => { ${source} })()`);
 }
 
-export function serializeEvaluationError(error) {
+export function serializeEvaluationError(error: any): any {
   return {
     error: error?.message || String(error),
     errorDetails: {
@@ -587,8 +594,8 @@ export function serializeEvaluationError(error) {
   };
 }
 
-export function serializeEvaluationPayload(value) {
-  const state = { warnings: [], truncated: false, seen: typeof WeakSet !== 'undefined' ? new WeakSet() : null };
+export function serializeEvaluationPayload(value: any): any {
+  const state: EvaluationSerializeState = { warnings: [], truncated: false, seen: typeof WeakSet !== 'undefined' ? new WeakSet<object>() : null };
   const result = serializeEvaluationValue(value, state, 0);
   const payload: any = { result };
   if (value === undefined) {
@@ -602,7 +609,7 @@ export function serializeEvaluationPayload(value) {
   return payload;
 }
 
-export function serializeEvaluationValue(value, state, depth) {
+export function serializeEvaluationValue(value: any, state: EvaluationSerializeState, depth: number): any {
   if (value === null) return null;
   const type = typeof value;
   if (type === 'string' || type === 'number' || type === 'boolean') return value;
@@ -659,7 +666,7 @@ export function serializeEvaluationValue(value, state, depth) {
   for (const key of keys.slice(0, 100)) {
     try {
       output[key] = serializeEvaluationValue(value[key], state, depth + 1);
-    } catch (err) {
+    } catch (err: any) {
       output[key] = `[Unserializable: ${err?.message || err}]`;
       state.warnings.push(`Could not serialize property ${key}.`);
     }
@@ -667,7 +674,7 @@ export function serializeEvaluationValue(value, state, depth) {
   return output;
 }
 
-export function scrollToElement(selector) {
+export function scrollToElement(selector: string): any {
   const el = findElement(selector);
   if (!el) return { error: `Element not found: ${selector}` };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });

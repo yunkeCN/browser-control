@@ -205,7 +205,7 @@
   });
 
   // src/extension/service-worker/handlers/network-cdp.ts
-  async function handleNetwork(args, session) {
+  async function handleNetwork(args = {}, session) {
     const { cmd, filter, requestId, includeResources = false, sinceTimestampMs, limit } = args || {};
     switch (cmd) {
       case "start":
@@ -307,7 +307,7 @@
     chrome.debugger.onEvent.addListener((source2, method, params) => {
       for (const [session, capture] of networkCaptures) {
         if (capture.tabId && source2.tabId !== capture.tabId) continue;
-        handleDebuggerNetworkEvent(session, capture, method, params, source2).catch(() => {
+        handleDebuggerNetworkEvent(session, capture, method, params || {}, source2).catch(() => {
         });
       }
     });
@@ -524,18 +524,19 @@
       };
     }
     const warnings = [...lease.warnings || []];
+    const debuggee = lease.debuggee;
     const button = options?.button === "right" ? "right" : options?.button === "middle" ? "middle" : "left";
     const clickCount = Math.max(1, Number(options?.clickCount || 1));
     const modifiers = cdpModifierMask(options?.modifiers);
     try {
-      await chrome.debugger.sendCommand(lease.debuggee, "Input.dispatchMouseEvent", {
+      await chrome.debugger.sendCommand(debuggee, "Input.dispatchMouseEvent", {
         type: "mouseMoved",
         x: geometry.hitTest.clientX,
         y: geometry.hitTest.clientY,
         button: "none",
         modifiers
       });
-      await chrome.debugger.sendCommand(lease.debuggee, "Input.dispatchMouseEvent", {
+      await chrome.debugger.sendCommand(debuggee, "Input.dispatchMouseEvent", {
         type: "mousePressed",
         x: geometry.hitTest.clientX,
         y: geometry.hitTest.clientY,
@@ -543,7 +544,7 @@
         clickCount,
         modifiers
       });
-      await chrome.debugger.sendCommand(lease.debuggee, "Input.dispatchMouseEvent", {
+      await chrome.debugger.sendCommand(debuggee, "Input.dispatchMouseEvent", {
         type: "mouseReleased",
         x: geometry.hitTest.clientX,
         y: geometry.hitTest.clientY,
@@ -589,10 +590,11 @@
       };
     }
     const warnings = [...lease.warnings || []];
+    const debuggee = lease.debuggee;
     const code2 = key.length === 1 ? `Key${key.toUpperCase()}` : key;
     const modifiers = cdpModifierMask(options?.modifiers);
     try {
-      await chrome.debugger.sendCommand(lease.debuggee, "Input.dispatchKeyEvent", {
+      await chrome.debugger.sendCommand(debuggee, "Input.dispatchKeyEvent", {
         type: "keyDown",
         key,
         code: code2,
@@ -600,7 +602,7 @@
         nativeVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0,
         modifiers
       });
-      await chrome.debugger.sendCommand(lease.debuggee, "Input.dispatchKeyEvent", {
+      await chrome.debugger.sendCommand(debuggee, "Input.dispatchKeyEvent", {
         type: "keyUp",
         key,
         code: code2,
@@ -680,9 +682,12 @@
     }
   }
   function capturedRequestTimestampMs(r) {
-    if (Number.isFinite(r.timestampMs)) return r.timestampMs;
-    if (Number.isFinite(r.wallTime)) return Math.round(r.wallTime * 1e3);
-    if (Number.isFinite(r.timestamp)) return r.timestamp > 1e12 ? r.timestamp : Math.round(r.timestamp * 1e3);
+    const timestampMs = r.timestampMs;
+    if (Number.isFinite(timestampMs)) return timestampMs;
+    const wallTime = r.wallTime;
+    if (Number.isFinite(wallTime)) return Math.round(wallTime * 1e3);
+    const timestamp = r.timestamp;
+    if (Number.isFinite(timestamp)) return timestamp > 1e12 ? timestamp : Math.round(timestamp * 1e3);
     return null;
   }
   async function listNetworkRequests(session, filter, options = {}) {
@@ -1781,7 +1786,7 @@
 
   // src/extension/service-worker/navigation-helpers.ts
   function getNavigationTimeoutMs(timeoutMs) {
-    return Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(timeoutMs, 6e4) : 15e3;
+    return typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(timeoutMs, 6e4) : 15e3;
   }
   function isNavigationCompletionCandidate(tab, options = {}) {
     const { expectedUrl = null, previousUrl = null, sawLoading = false } = options;
@@ -1809,7 +1814,7 @@
       settled = true;
       if (timeout) clearTimeout(timeout);
       if (listener) chrome.tabs.onUpdated.removeListener(listener);
-      settleLoad(result);
+      settleLoad?.(result);
     };
     const loadPromise = new Promise((resolve) => {
       settleLoad = resolve;
@@ -1855,7 +1860,7 @@
   });
 
   // src/extension/service-worker/handlers/navigation-actions.ts
-  async function handleNavigate(args, session) {
+  async function handleNavigate(args = {}, session) {
     const { url, newTab = true } = args || {};
     if (!url) throw new Error("url is required for navigate");
     let tab;
@@ -1906,7 +1911,7 @@
       }
     };
   }
-  async function handleSnapshot(args, session) {
+  async function handleSnapshot(args = {}, session) {
     const tabId = args?.tabId || getActiveTabId(session);
     if (!tabId) throw new Error("No active tab in session");
     const results = await chrome.scripting.executeScript({
@@ -1916,7 +1921,7 @@
     });
     return results[0]?.result || { elements: [], url: "" };
   }
-  async function handleClick(args, session) {
+  async function handleClick(args = {}, session) {
     const { selector, tabId: argTabId } = args || {};
     if (!selector) throw new Error("selector is required for click");
     const tabId = argTabId || getActiveTabId(session);
@@ -1952,7 +1957,7 @@
     if (result?.error) throw new Error(result.error);
     return result;
   }
-  async function handleFill(args, session) {
+  async function handleFill(args = {}, session) {
     const { selector, value } = args || {};
     if (!selector) throw new Error("selector is required for fill");
     if (value === void 0) throw new Error("value is required for fill");
@@ -1969,7 +1974,7 @@
     if (result?.error) throw new Error(result.error);
     return result;
   }
-  async function handlePress(args, session) {
+  async function handlePress(args = {}, session) {
     const { key, selector } = args || {};
     if (!key) throw new Error("key is required for press");
     const tabId = args?.tabId || getActiveTabId(session);
@@ -1997,7 +2002,7 @@
     if (result?.error) throw new Error(result.error);
     return result;
   }
-  async function handleSelectOption(args, session) {
+  async function handleSelectOption(args = {}, session) {
     const { selector, value } = args || {};
     if (!selector) throw new Error("selector is required for select_option");
     if (value === void 0) throw new Error("value is required for select_option");
@@ -2013,7 +2018,7 @@
     if (result?.error) throw new Error(result.error);
     return result;
   }
-  async function handleSetChecked(args, session) {
+  async function handleSetChecked(args = {}, session) {
     const { selector, checked } = args || {};
     if (!selector) throw new Error("selector is required for set_checked");
     if (typeof checked !== "boolean") throw new Error("checked is required for set_checked");
@@ -2029,7 +2034,7 @@
     if (result?.error) throw new Error(result.error);
     return result;
   }
-  async function handleWaitFor(args, session) {
+  async function handleWaitFor(args = {}, session) {
     const tabId = args?.tabId || getActiveTabId(session);
     if (!tabId) throw new Error("No active tab in session");
     const { selector, text, state = "visible", timeoutMs = 5e3, expression } = args || {};
@@ -2044,7 +2049,7 @@
     if (result?.error) throw new Error(result.error);
     return result;
   }
-  async function handleFindTab(args, session) {
+  async function handleFindTab(args = {}, session) {
     const query = args || {};
     const tabs = await chrome.tabs.query({});
     const urlNeedle = query.urlIncludes;
@@ -2061,7 +2066,7 @@
     }
     return { session, tabs: candidates, tab: candidates[0] || null };
   }
-  async function handleEvaluate(args, session) {
+  async function handleEvaluate(args = {}, session) {
     const { code: code2 } = args || {};
     if (!code2) throw new Error("code is required for evaluate");
     const tabId = args?.tabId || getActiveTabId(session);
@@ -2074,7 +2079,7 @@
     });
     return results[0]?.result;
   }
-  async function handleScreenshot(args, session) {
+  async function handleScreenshot(args = {}, session) {
     const { format = "png", quality, fullPage = false, file_name, fileName } = args || {};
     const tabId = args?.tabId || getActiveTabId(session);
     const tabMeta = await getTabMetadata(tabId);
@@ -2107,7 +2112,7 @@
       note: fullPage ? "Chrome extension backend currently captures the visible viewport; daemon persists returned base64 as an artifact." : void 0
     };
   }
-  async function handleObserveCapture(args, session) {
+  async function handleObserveCapture(args = {}, session) {
     const tabId = args?.tabId || getActiveTabId(session);
     if (!tabId) throw new Error("No active tab in session");
     const options = {
@@ -2178,7 +2183,7 @@
   });
 
   // src/extension/service-worker/handlers/artifacts-tabs.ts
-  async function handleUpload(args, session) {
+  async function handleUpload(args = {}, session) {
     const { selector, files } = args || {};
     if (!selector) throw new Error("selector is required for upload");
     if (!files || !files.length) throw new Error("files array is required for upload");
@@ -2193,7 +2198,7 @@
     const result = results[0]?.result;
     return result || { status: "attempted", selector, fileCount: files.length };
   }
-  async function handleDownload(args, session) {
+  async function handleDownload(args = {}, session) {
     const { url, filename, saveAs = false } = args || {};
     if (!url) throw new Error("url is required for download");
     const downloadId = await chrome.downloads.download({ url, filename, saveAs });
@@ -2203,12 +2208,13 @@
         chrome.downloads.search({ id: downloadId }, (items) => resolve(items[0] || { id: downloadId, state: "unknown" }));
       }, 3e4);
       const listener = (delta) => {
-        if (delta.id === downloadId && delta.state?.current) {
+        const currentState = delta.state?.current;
+        if (delta.id === downloadId && currentState) {
           chrome.downloads.search({ id: downloadId }, (items) => {
-            if (delta.state.current === "complete" || delta.state.current === "interrupted") {
+            if (currentState === "complete" || currentState === "interrupted") {
               clearTimeout(timeout);
               chrome.downloads.onChanged.removeListener(listener);
-              resolve(items[0] || { id: downloadId, state: delta.state.current });
+              resolve(items[0] || { id: downloadId, state: currentState });
             }
           });
         }
@@ -2240,7 +2246,7 @@
       session
     };
   }
-  async function handleSaveAsPdf(args, session) {
+  async function handleSaveAsPdf(args = {}, session) {
     const tabId = args?.tabId || getActiveTabId(session);
     if (!tabId) throw new Error("No active tab in session");
     const { paper_format = "A4", landscape = false, scale = 1, print_background = false, file_name } = args || {};
@@ -2302,7 +2308,7 @@
     }
     return { session, tabs: tabInfos };
   }
-  async function handleCloseTab(args, session) {
+  async function handleCloseTab(args = {}, session) {
     const tabId = args?.tabId || getActiveTabId(session);
     if (!tabId) throw new Error("No tab to close");
     await chrome.tabs.remove(tabId);
@@ -2359,7 +2365,7 @@
       });
     }
   }
-  async function executeCommand(requestId, session, action, args) {
+  async function executeCommand(requestId, session, action, args = {}) {
     try {
       let result;
       switch (action) {
@@ -2551,7 +2557,7 @@
   async function loadDaemonUrl() {
     try {
       const stored = await chrome.storage.sync.get({ daemonUrl: DEFAULT_DAEMON_WS_URL });
-      setDaemonWsUrl(stored.daemonUrl);
+      setDaemonWsUrl(stored.daemonUrl || DEFAULT_DAEMON_WS_URL);
     } catch {
       setDaemonWsUrl(DEFAULT_DAEMON_WS_URL);
     }
