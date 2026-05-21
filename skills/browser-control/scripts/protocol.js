@@ -8,7 +8,9 @@ const CLI_CAPABILITIES = [
   'doctorRuntimeDiagnostics',
   'staleDaemonShapeDiagnostics',
   'actionObservationRequest',
-  'navigateFinalMetadata'
+  'navigateFinalMetadata',
+  'argsFile',
+  'codeFile'
 ];
 
 const DAEMON_CAPABILITIES = [
@@ -18,7 +20,11 @@ const DAEMON_CAPABILITIES = [
   'observe_start',
   'observe_diff',
   'artifactStore',
-  'navigateFinalMetadataPassthrough'
+  'navigateFinalMetadataPassthrough',
+  'get_text',
+  'attach_tab',
+  'sessionNetworkCapture',
+  'snapshotFilters'
 ];
 
 const EXTENSION_CAPABILITY_HINTS = [
@@ -29,16 +35,21 @@ const EXTENSION_CAPABILITY_HINTS = [
   'network',
   'cdpMouse',
   'cdpKeyboard',
-  'domPointer'
+  'domPointer',
+  'get_text',
+  'attach_tab',
+  'sessionNetworkCapture',
+  'snapshotFilters'
 ];
 
 const COMMANDS = {
-  navigate: { required: ['url'] },
+  navigate: { required: ['url'], optional: ['newTab', 'timeoutMs'] },
   find_tab: { required: [] },
-  snapshot: { required: [] },
+  snapshot: { required: [], optional: ['tabId', 'maxDepth', 'roles', 'tags', 'hasVisibleText', 'textIncludes', 'viewportOnly', 'maxElements'], example: { tabId: 123, roles: ['button', 'link'], hasVisibleText: true, maxElements: 50 } },
   click: {
     required: ['selector'],
-    optional: ['tabId', 'strategy', 'force', 'button', 'clickCount', 'modifiers', 'expectChange', 'observe'],
+    optional: ['tabId', 'strategy', 'force', 'button', 'clickCount', 'modifiers', 'expectChange', 'observe', 'observeNewTab', 'expectNewTab'],
+    example: { selector: '@e4', strategy: 'auto', expectChange: true },
     strategies: ['auto', 'cdp_mouse', 'dom_pointer', 'element_click']
   },
   fill: {
@@ -53,19 +64,21 @@ const COMMANDS = {
   },
   select_option: { required: ['selector', 'value'] },
   set_checked: { required: ['selector', 'checked'] },
-  wait_for: { required: [] },
-  evaluate: { required: ['code'] },
-  screenshot: { required: [] },
+  wait_for: { required: [], optional: ['selector', 'text', 'state', 'timeoutMs', 'tabId', 'expression'] },
+  evaluate: { required: ['code'], optional: ['tabId'], example: { code: 'return { title: document.title }' } },
+  screenshot: { required: [], optional: ['tabId', 'format', 'quality', 'fullPage', 'file_name', 'fileName'] },
   save_as_pdf: { required: [] },
-  observe_start: { required: [] },
-  observe_diff: { required: ['baselineId'] },
-  network: { required: ['cmd'] },
-  network_start: { required: [] },
-  network_list: { required: [] },
-  network_detail: { required: ['requestId'] },
+  observe_start: { required: [], optional: ['tabId', 'mode', 'baselineId', 'includeNetworkMarker', 'maxTextChars', 'maxTextRuns'], example: { includeNetworkMarker: true } },
+  observe_diff: { required: ['baselineId'], optional: ['tabId', 'includeCurrent', 'includeNetwork', 'maxAdded', 'maxRemoved', 'maxSummaryChars', 'allowStaleNavigationDiff'], example: { baselineId: 'obs_...', includeNetwork: true } },
+  network: { required: ['cmd'], optional: ['filter', 'requestId', 'includeResources', 'tabId', 'scope', 'sinceTimestampMs', 'limit'], example: { cmd: 'detail', requestId: '<id>' } },
+  network_start: { required: [], optional: ['filter', 'includeResources', 'tabId', 'scope'], example: { scope: 'session', includeResources: false } },
+  network_list: { required: [], optional: ['filter', 'sinceTimestampMs', 'limit'], example: { filter: '/api/' } },
+  network_detail: { required: ['requestId'], optional: [], example: { requestId: '<id from network_list>' } },
   network_stop: { required: [] },
   upload: { required: ['selector', 'files'] },
-  download: { required: ['url'] },
+  download: { required: ['url'], optional: ['filename', 'saveAs'] },
+  get_text: { required: [], optional: ['tabId', 'scope', 'maxChars', 'includeRuns'], example: { scope: 'viewport', maxChars: 4000 } },
+  attach_tab: { required: [], optional: ['tabId', 'urlIncludes', 'titleIncludes', 'active'], example: { urlIncludes: 'example.com' } },
   list_tabs: { required: [] },
   close_tab: { required: [] },
   close_session: { required: [] }
@@ -77,6 +90,8 @@ const LEGACY_ACTION_ALIASES = {
   setChecked: 'set_checked',
   waitFor: 'wait_for',
   findTab: 'find_tab',
+  attachTab: 'attach_tab',
+  getText: 'get_text',
   networkStart: 'network_start',
   networkList: 'network_list',
   networkDetail: 'network_detail',
@@ -133,7 +148,26 @@ function validateRequest(request) {
   if (request.command === 'upload' && !Array.isArray(request.args.files)) {
     throw new ProtocolError('VALIDATION_ERROR', 'files must be an array for command \'upload\'', { field: 'files' });
   }
+  validateOptionalStringArg(request, spec, 'filter', [
+    'network',
+    'network_start',
+    'network_list'
+  ]);
   return request;
+}
+
+function validateOptionalStringArg(request, spec, field, commands) {
+  if (!commands.includes(request.command)) return;
+  if (!Object.prototype.hasOwnProperty.call(request.args || {}, field)) return;
+  const value = request.args[field];
+  if (value === undefined || value === null || value === '') return;
+  if (typeof value === 'string') return;
+  throw new ProtocolError('VALIDATION_ERROR', `${field} must be a string for command '${request.command}'`, {
+    ...validationDetails(request, spec, field),
+    expectedType: 'string',
+    actualType: Array.isArray(value) ? 'array' : typeof value,
+    hint: `Use args.${field} as a URL substring string, for example {"${field}":"/api/"}, or omit it for no filtering.`
+  });
 }
 
 function validationDetails(request, spec, field) {
@@ -141,12 +175,28 @@ function validationDetails(request, spec, field) {
     field,
     command: request.command,
     required: spec.required,
+    optional: spec.optional || [],
+    example: spec.example || null,
     provided: Object.keys(request.args || {})
   };
+  const hints = [];
   if (request.command === 'fill' && field === 'value' && request.args && Object.prototype.hasOwnProperty.call(request.args, 'text')) {
-    details.hint = 'Use args.value for fill. args.text is not part of the fill command protocol.';
+    hints.push('Use args.value for fill. args.text is not part of the fill command protocol.');
     details.receivedAlias = 'text';
     details.expectedAlias = 'value';
+  }
+  if (request.command === 'network_detail' && Object.prototype.hasOwnProperty.call(request.args || {}, 'index')) {
+    hints.push('Use args.requestId from network_list; numeric index is not part of the network_detail protocol.');
+  }
+  if (request.command === 'observe_diff' && field === 'baselineId') {
+    hints.push('Run observe_start first, then pass the returned baselineId to observe_diff.');
+  }
+  if (request.command === 'click' && Object.prototype.hasOwnProperty.call(request.args || {}, 'text')) {
+    hints.push('click uses args.selector. Run snapshot and click an @e selector; semantic click_text is deferred.');
+  }
+  if (hints.length) {
+    details.hints = hints;
+    details.hint = hints[0];
   }
   return details;
 }

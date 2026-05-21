@@ -33,7 +33,11 @@ export const EXTENSION_CAPABILITIES = [
   'network',
   'cdpMouse',
   'cdpKeyboard',
-  'domPointer'
+  'domPointer',
+  'get_text',
+  'attach_tab',
+  'sessionNetworkCapture',
+  'snapshotFilters'
 ];
 
 let extensionRuntimeMetadata: ExtensionRuntimeMetadata | null = null;

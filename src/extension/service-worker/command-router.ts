@@ -1,5 +1,5 @@
 import { sendToDaemon, pendingRequests } from './transport';
-import { handleNavigate, handleSnapshot, handleClick, handleFill, handlePress, handleSelectOption, handleSetChecked, handleWaitFor, handleFindTab, handleEvaluate, handleScreenshot, handleObserveCapture } from './handlers/navigation-actions';
+import { handleNavigate, handleSnapshot, handleClick, handleFill, handlePress, handleSelectOption, handleSetChecked, handleWaitFor, handleFindTab, handleAttachTab, handleEvaluate, handleScreenshot, handleObserveCapture, handleGetText } from './handlers/navigation-actions';
 import { handleNetwork } from './handlers/network-cdp';
 import { handleUpload, handleDownload, handleSaveAsPdf, handleListTabs, handleCloseTab, handleCloseSession } from './handlers/artifacts-tabs';
 import type { CommandAction, CommandArgs, CommandResult, RequestId, SessionName } from '../shared/types';
@@ -73,11 +73,17 @@ export async function executeCommand(
       case 'find_tab':
         result = await handleFindTab(args, session);
         break;
+      case 'attach_tab':
+        result = await handleAttachTab(args, session);
+        break;
       case 'evaluate':
         result = await handleEvaluate(args, session);
         break;
       case 'screenshot':
         result = await handleScreenshot(args, session);
+        break;
+      case 'get_text':
+        result = await handleGetText(args, session);
         break;
       case 'observe_capture':
         result = await handleObserveCapture(args, session);

@@ -19,6 +19,16 @@ export function getActiveTabId(session: SessionName): number | null {
   return arr.length > 0 ? arr[arr.length - 1] : null;
 }
 
+export function getTrackedTabIds(session: SessionName): number[] {
+  return [...getSessionTabs(session)];
+}
+
+export function removeTrackedTab(tabId: number): void {
+  for (const tabs of sessionTabs.values()) {
+    tabs.delete(tabId);
+  }
+}
+
 export async function setActiveTab(session: SessionName, tabId: number): Promise<void> {
   const tabs = getSessionTabs(session);
   tabs.add(tabId);

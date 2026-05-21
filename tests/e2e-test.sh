@@ -299,7 +299,7 @@ check "network_stop ok" "true" "$(echo "$NETWORK_STOP" | jq -r '.ok // false')"
 
 info "Test 12: Download fixture artifact"
 if [[ "${BROWSER_CONTROL_LIVE_TEST_DOWNLOAD:-0}" == "1" ]]; then
-  DOWNLOAD_RESULT=$(api_call "download" "{\"url\":\"$FIXTURE_URL/download.txt\",\"filename\":\"browser-control-live-download.txt\",\"timeoutMs\":30000}")
+  DOWNLOAD_RESULT=$(api_call "download" "{\"url\":\"$FIXTURE_URL/download.txt\",\"filename\":\"browser-control-live-download.txt\"}")
   DOWNLOAD_OK=$(echo "$DOWNLOAD_RESULT" | jq -r '.ok // false')
   if [[ "$DOWNLOAD_OK" == "true" ]]; then
     DOWNLOAD_STATE=$(echo "$DOWNLOAD_RESULT" | jq -r '.data.state // ""')

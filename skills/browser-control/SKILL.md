@@ -30,8 +30,8 @@ The daemon listens on `http://127.0.0.1:10087` by default and the extension conn
 1. Choose a unique `session` name for the task, such as `research-<topic>` or `checkout-review`.
 2. Start or reuse the singleton daemon: `node scripts/browser-control.js start --json`.
 3. Run `node scripts/browser-control.js doctor --json` and proceed only when the daemon is reachable and `extension_connected` is true.
-4. Navigate with `navigate` or attach to an existing tab with `find_tab`.
-5. Take a fresh `snapshot` before every element interaction.
+4. Navigate with `navigate`, find an existing tab with `find_tab`, or explicitly attach one with `attach_tab`.
+5. Take a fresh `snapshot` before every element interaction. On noisy pages, use snapshot filters such as `hasVisibleText`, `viewportOnly`, `roles`, and `maxElements` to keep context small.
 6. Use `@e` references from the latest snapshot for `click`, `fill`, `press`, `select_option`, and `set_checked`; fall back to stable CSS only when needed.
 7. Use default action strategies first (`click.strategy:"auto"`, `fill.strategy:"native_setter"`, `press.strategy:"auto"`). Inspect `warnings`, `hitTest`, and no-delta diagnostics before retrying with another strategy.
 8. Use `force:true` only after confirming that a covering overlay or hit-test mismatch is intentional and safe to bypass. Prefer fixing the target locator or closing the overlay.
@@ -48,7 +48,9 @@ node scripts/browser-control.js command snapshot --session demo --args '{}'
 node scripts/browser-control.js command click --session demo --args '{"selector":"@e4"}'
 node scripts/browser-control.js command click --session demo --args '{"selector":"@e4","expectChange":true}'
 node scripts/browser-control.js command fill --session demo --args '{"selector":"@e5","value":"draft text"}'
-node scripts/browser-control.js command evaluate --session demo --args '{"code":"return { title: document.title }"}'
+node scripts/browser-control.js command get_text --session demo --args '{"scope":"viewport","maxChars":4000}'
+node scripts/browser-control.js command snapshot --session demo --args '{"hasVisibleText":true,"viewportOnly":true,"maxElements":120}'
+node scripts/browser-control.js command evaluate --session demo --code-file ./snippet.js
 ```
 
 Envelope shape:
@@ -64,7 +66,7 @@ Envelope shape:
 }
 ```
 
-Common commands: `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `screenshot`, `save_as_pdf`, `observe_start`, `observe_diff`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `list_tabs`, `close_tab`, and `close_session`.
+Common commands: `navigate`, `find_tab`, `snapshot`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `get_text`, `screenshot`, `save_as_pdf`, `observe_start`, `observe_diff`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `attach_tab`, `list_tabs`, `close_tab`, and `close_session`.
 
 Load `references/api.md` for the full command and CLI reference.
 

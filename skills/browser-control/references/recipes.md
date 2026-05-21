@@ -35,13 +35,17 @@ Use when the user asks you to inspect, summarize, or extract visible content fro
    ```bash
    node scripts/browser-control.js command snapshot --session read-page --args '{}'
    ```
-4. If the needed text is missing, use targeted `evaluate` only after checking the page state:
+   For noisy pages, prefer snapshot filters before reading a full DOM snapshot:
    ```bash
-   node scripts/browser-control.js command evaluate --session read-page --args '{"code":"(() => document.body.innerText)()"}'
+   node scripts/browser-control.js command snapshot --session read-page --args '{"hasVisibleText":true,"viewportOnly":true,"maxElements":120}'
+   ```
+4. If you only need visible text, use `get_text` instead of custom JavaScript:
+   ```bash
+   node scripts/browser-control.js command get_text --session read-page --args '{"scope":"viewport","maxChars":4000}'
    ```
 5. Report content with the source URL/session context. Close with `close_session` unless the user wants the tab left open.
 
-Verification evidence: URL loaded, snapshot/evaluate contains the content used in the answer.
+Verification evidence: URL loaded, snapshot/get_text contains the content used in the answer.
 
 Stop/ask conditions: login wall, MFA, CAPTCHA, paid content, or permission prompt.
 
@@ -132,6 +136,7 @@ Use when the user asks which API a page calls or why data appears.
    ```bash
    node scripts/browser-control.js command network_start --session net-task --args '{"filter":"api"}'
    ```
+   `filter` is a URL substring string; omit it for no filtering. Use `{"includeResources":true}` when non-XHR/fetch resources are relevant.
 2. Navigate or perform the triggering UI action.
 3. List requests:
    ```bash
@@ -156,7 +161,7 @@ Use when the user asks to retrieve a browser-accessible file.
 
 1. Navigate or directly call download when a URL is known:
    ```bash
-   node scripts/browser-control.js command download --session dl-task --args '{"url":"https://example.com/file.csv","filename":"file.csv","timeoutMs":30000}'
+   node scripts/browser-control.js command download --session dl-task --args '{"url":"https://example.com/file.csv","filename":"file.csv"}'
    ```
 2. If download is triggered by a button, snapshot, click the `@e` target, then verify artifact/download metadata.
 3. Report the local path or artifact metadata.
@@ -175,3 +180,14 @@ bash scripts/session-cleanup.sh --dry-run
 ```
 
 Verification evidence: `close_session` response or `list_tabs` shows no remaining task tabs.
+
+
+## Run multiline JavaScript safely
+
+Avoid shell-escaping large snippets. Put the code in a UTF-8 file and use `--code-file` for `evaluate`:
+
+```bash
+node scripts/browser-control.js command evaluate --session js-task --code-file ./snippet.js
+```
+
+Use `--args-file` for large JSON command arguments. Browser Control intentionally does not support a `codeBase64` argument.

@@ -465,6 +465,10 @@ function diffObservationText(beforeRuns, afterRuns, args = {}) {
 function buildObservationSummary(textDiff, stale, urlChanged, maxChars = OBSERVATION_DEFAULTS.maxSummaryChars) {
   const parts = [];
   if (stale) parts.push(urlChanged ? 'Baseline is stale because the tab URL changed.' : 'Baseline is stale.');
+  if (textDiff.titleChanged) parts.push('Page title changed.');
+  if (textDiff.activeElementChanged) parts.push('Focused element changed.');
+  if (textDiff.visibleTextRunCountDelta) parts.push(`Visible text run count changed by ${textDiff.visibleTextRunCountDelta}.`);
+  if (textDiff.visibleTextCharsDelta) parts.push(`Visible text character count changed by ${textDiff.visibleTextCharsDelta}.`);
   if (textDiff.addedText.length) parts.push(`Visible text added: ${textDiff.addedText.slice(0, 8).join('; ')}.`);
   if (textDiff.removedText.length) parts.push(`Visible text removed: ${textDiff.removedText.slice(0, 8).join('; ')}.`);
   if (!parts.length) parts.push('No added or removed visible text detected.');
@@ -521,11 +525,23 @@ async function handleObserveDiff(request) {
   const current = await captureObservation(request, { tabId: request.args.tabId || baseline.tabId });
   const currentNavigationKey = observationNavigationKey(current);
   const urlChanged = currentNavigationKey !== baseline.navigationKey;
+  const titleChanged = String(current.title || '') !== String(baseline.title || '');
   const stale = Boolean(urlChanged);
   let textDiff = { addedText: [], removedText: [], truncated: false };
   if (!stale || request.args.allowStaleNavigationDiff === true) {
     textDiff = diffObservationText(baseline.observation.textRuns, current.textRuns, request.args);
   }
+  const baselineCaps = baseline.observation?.caps || {};
+  const currentCaps = current?.caps || {};
+  textDiff = {
+    ...textDiff,
+    visibleTextRunCountDelta: (currentCaps.textRunCount || 0) - (baselineCaps.textRunCount || 0),
+    visibleTextCharsDelta: (currentCaps.visibleTextChars || 0) - (baselineCaps.visibleTextChars || 0),
+    titleChanged,
+    activeElementChanged: JSON.stringify(baseline.observation?.activeElement || null) !== JSON.stringify(current?.activeElement || null),
+    activeElementBefore: baseline.observation?.activeElement || null,
+    activeElementAfter: current?.activeElement || null
+  };
 
   let network = null;
   if (request.args.includeNetwork !== false && baseline.networkMarker) {
@@ -558,6 +574,7 @@ async function handleObserveDiff(request) {
       url: current.url || null,
       title: current.title || '',
       urlChanged,
+      titleChanged,
       stale,
       summary,
       textDiff,
@@ -593,9 +610,16 @@ function summarizeActionObservation(diffData, expectChange) {
   const addedCount = diffData?.textDiff?.addedText?.length || 0;
   const removedCount = diffData?.textDiff?.removedText?.length || 0;
   const networkCount = diffData?.network?.requestCount || 0;
+  const lightweightDelta = Boolean(
+    diffData?.urlChanged ||
+    diffData?.titleChanged ||
+    diffData?.textDiff?.activeElementChanged ||
+    diffData?.textDiff?.visibleTextRunCountDelta ||
+    diffData?.textDiff?.visibleTextCharsDelta
+  );
   const warnings = [];
-  if (expectChange && addedCount === 0 && removedCount === 0 && networkCount === 0) {
-    warnings.push('expectChange was requested but no visible text or network delta was observed; inspect the latest snapshot before retrying.');
+  if (expectChange && addedCount === 0 && removedCount === 0 && networkCount === 0 && !lightweightDelta) {
+    warnings.push('expectChange was requested but no visible text, network, URL, title, focus, or text-metric delta was observed; inspect the latest snapshot before retrying.');
   }
   return {
     baselineId: diffData?.baselineId || null,
@@ -604,6 +628,7 @@ function summarizeActionObservation(diffData, expectChange) {
     network: diffData?.network || null,
     stale: Boolean(diffData?.stale),
     urlChanged: Boolean(diffData?.urlChanged),
+    titleChanged: Boolean(diffData?.titleChanged),
     warnings
   };
 }

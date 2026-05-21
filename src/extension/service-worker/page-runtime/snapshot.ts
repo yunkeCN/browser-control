@@ -1,8 +1,18 @@
 // ─── Content script functions (serialized for executeScript) ─────────
 
-export function getAccessibilitySnapshot() {
+export function getAccessibilitySnapshot(options: any = {}) {
+  const maxDepthOption = Number.isFinite(options?.maxDepth) ? Math.max(0, Math.min(Number(options.maxDepth), 50)) : 20;
+  const roleFilter = Array.isArray(options?.roles) ? new Set(options.roles.map((r: unknown) => String(r).toLowerCase())) : null;
+  const tagFilter = Array.isArray(options?.tags) ? new Set(options.tags.map((t: unknown) => String(t).toLowerCase())) : null;
+  const hasVisibleText = options?.hasVisibleText === true;
+  const textIncludes = options?.textIncludes ? String(options.textIncludes) : '';
+  const viewportOnly = options?.viewportOnly === true;
+  const maxElements = Number.isFinite(options?.maxElements) ? Math.max(0, Number(options.maxElements)) : Infinity;
+  let totalBeforeFilter = 0;
+  let truncated = false;
+
   // Build a simplified accessibility tree
-  function buildA11yTree(node: Node, depth = 0, maxDepth = 20): any[] | null {
+  function buildA11yTree(node: Node, depth = 0, maxDepth = maxDepthOption): any[] | null {
     if (depth > maxDepth) return null;
 
     const elements: any[] = [];
@@ -61,7 +71,8 @@ export function getAccessibilitySnapshot() {
         if (cls) cssSelector = `${tag}.${cls}`;
       }
 
-      result.push({
+      totalBeforeFilter += 1;
+      const elementRecord = {
         id,
         tag,
         role: aria.role,
@@ -85,7 +96,19 @@ export function getAccessibilitySnapshot() {
           checked: el.checked || null,
           placeholder: el.getAttribute('placeholder') || null
         }
-      });
+      };
+      const text = elementRecord.visibleText || elementRecord.name || '';
+      const inViewport = rect.bottom >= 0 && rect.right >= 0 && rect.top <= window.innerHeight && rect.left <= window.innerWidth;
+      const include =
+        (!roleFilter || roleFilter.has(String(elementRecord.role || '').toLowerCase())) &&
+        (!tagFilter || tagFilter.has(tag)) &&
+        (!hasVisibleText || Boolean(text)) &&
+        (!textIncludes || String(text).includes(textIncludes)) &&
+        (!viewportOnly || inViewport);
+      if (include) {
+        if (result.length < maxElements) result.push(elementRecord);
+        else truncated = true;
+      }
     }
 
     return result;
@@ -114,9 +137,22 @@ export function getAccessibilitySnapshot() {
     return el.innerText?.trim()?.substring(0, 200) || '';
   }
 
+  const elements = buildA11yTree(document.body) || [];
   return {
-    elements: buildA11yTree(document.body),
+    elements,
     url: window.location.href,
-    title: document.title
+    title: document.title,
+    totalBeforeFilter,
+    returned: elements.length,
+    truncated,
+    filters: {
+      maxDepth: maxDepthOption,
+      roles: options?.roles || null,
+      tags: options?.tags || null,
+      hasVisibleText,
+      textIncludes: textIncludes || null,
+      viewportOnly,
+      maxElements: Number.isFinite(maxElements) ? maxElements : null
+    }
   };
 }

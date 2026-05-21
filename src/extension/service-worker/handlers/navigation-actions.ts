@@ -25,7 +25,7 @@ export async function handleNavigate(args: CommandArgs = {}, session: SessionNam
     // missed.
     tab = await chrome.tabs.create({ url: 'about:blank', active: true });
     await setActiveTab(session, tab.id);
-    await ensureNetworkCapture(session, { tabId: tab.id, auto: true });
+    await ensureNetworkCapture(session, { tabId: tab.id, auto: true, scope: 'session' });
     tab = await updateTabAndWaitForLoad(tab.id, { url, active: true }, {
       expectedUrl: url,
       timeoutMs: args?.timeoutMs
@@ -34,7 +34,7 @@ export async function handleNavigate(args: CommandArgs = {}, session: SessionNam
     const tabId = getActiveTabId(session);
     if (tabId) {
       await setActiveTab(session, tabId);
-      await ensureNetworkCapture(session, { tabId, auto: true });
+      await ensureNetworkCapture(session, { tabId, auto: true, scope: 'session' });
       tab = await updateTabAndWaitForLoad(tabId, { url, active: true }, {
         expectedUrl: url,
         timeoutMs: args?.timeoutMs
@@ -42,7 +42,7 @@ export async function handleNavigate(args: CommandArgs = {}, session: SessionNam
     } else {
       tab = await chrome.tabs.create({ url: 'about:blank', active: true });
       await setActiveTab(session, tab.id);
-      await ensureNetworkCapture(session, { tabId: tab.id, auto: true });
+      await ensureNetworkCapture(session, { tabId: tab.id, auto: true, scope: 'session' });
       tab = await updateTabAndWaitForLoad(tab.id, { url, active: true }, {
         expectedUrl: url,
         timeoutMs: args?.timeoutMs
@@ -81,6 +81,7 @@ export async function handleSnapshot(args: CommandArgs = {}, session: SessionNam
   const results = await chrome.scripting.executeScript({
     target: { tabId },
     func: getAccessibilitySnapshot,
+    args: [args || {}],
     world: 'MAIN'
   });
 
@@ -94,10 +95,14 @@ export async function handleClick(args: CommandArgs = {}, session: SessionName):
   const tabId = argTabId || getActiveTabId(session);
   if (!tabId) throw new Error('No active tab in session');
   const strategy = args?.strategy || 'auto';
+  const shouldObserveNewTab = args?.observeNewTab === true || args?.expectNewTab === true;
+  const beforeTabs = shouldObserveNewTab ? await chrome.tabs.query({}) : [];
+  const beforeIds = new Set(beforeTabs.map(tab => tab.id).filter((id): id is number => typeof id === 'number'));
 
   if (strategy === 'auto' || strategy === 'cdp_mouse') {
     const cdpResult = await performCdpMouseClick(tabId, selector, args || {});
-    if (!cdpResult.error || strategy === 'cdp_mouse') return cdpResult;
+    if (!cdpResult.error) return observeNewTabResult(cdpResult);
+    if (strategy === 'cdp_mouse') return cdpResult;
     args = {
       ...args,
       strategy: 'dom_pointer',
@@ -125,7 +130,24 @@ export async function handleClick(args: CommandArgs = {}, session: SessionName):
   const result = results[0]?.result as any;
   if (result?.error && result?.recoverable) return result;
   if (result?.error) throw new Error(result.error);
-  return result;
+  return observeNewTabResult(result);
+
+  async function observeNewTabResult(result: any): Promise<any> {
+    if (!shouldObserveNewTab) return result;
+    await new Promise(resolve => setTimeout(resolve, 250));
+    const afterTabs = await chrome.tabs.query({});
+    const candidates = afterTabs
+      .filter(tab => typeof tab.id === 'number' && !beforeIds.has(tab.id))
+      .map(tab => ({ id: tab.id, title: tab.title, url: tab.url, active: tab.active, openerTabId: tab.openerTabId, windowId: tab.windowId }));
+    const openerMatch = candidates.find(tab => tab.openerTabId === tabId) || candidates[0] || null;
+    const warnings = [...(result?.warnings || [])];
+    if (args?.expectNewTab === true && !openerMatch) warnings.push('expectNewTab was requested but no new tab was observed after the click.');
+    if (openerMatch?.id) {
+      await setActiveTab(session, openerMatch.id as number);
+      await ensureNetworkCapture(session, { tabId: openerMatch.id, auto: true, scope: 'session' });
+    }
+    return { ...result, newTab: openerMatch, observedNewTabs: candidates, warnings };
+  }
 }
 
 export async function handleFill(args: CommandArgs = {}, session: SessionName): Promise<any> {
@@ -260,6 +282,13 @@ export async function handleFindTab(args: CommandArgs = {}, session: SessionName
   return { session, tabs: candidates, tab: candidates[0] || null };
 }
 
+export async function handleAttachTab(args: CommandArgs = {}, session: SessionName): Promise<any> {
+  const result = await handleFindTab({ ...args, attach: true }, session);
+  if (!result.tab) throw new Error('No matching tab found to attach');
+  await ensureNetworkCapture(session, { tabId: result.tab.id, auto: true, extend: true, scope: 'session' });
+  return { session, attached: result.tab.id, tab: result.tab, tabs: result.tabs };
+}
+
 export async function handleEvaluate(args: CommandArgs = {}, session: SessionName): Promise<any> {
   const { code } = args || {};
   if (!code) throw new Error('code is required for evaluate');
@@ -275,6 +304,46 @@ export async function handleEvaluate(args: CommandArgs = {}, session: SessionNam
   });
 
   return results[0]?.result;
+}
+
+export async function handleGetText(args: CommandArgs = {}, session: SessionName): Promise<any> {
+  const tabId = args?.tabId || getActiveTabId(session);
+  if (!tabId) throw new Error('No active tab in session');
+  const scope = args?.scope === 'document' ? 'document' : 'viewport';
+  const maxChars = Number.isFinite(args?.maxChars) ? Math.max(0, Math.min(Number(args.maxChars), 200000)) : 12000;
+
+  if (scope === 'viewport') {
+    const observed = await handleObserveCapture({
+      tabId,
+      maxTextChars: maxChars,
+      maxTextRuns: args?.includeRuns === true ? 1000 : 300
+    }, session);
+    return {
+      text: observed.visibleText || '',
+      truncated: Boolean(observed.truncated),
+      caps: observed.caps || { maxTextChars: maxChars },
+      url: observed.url || null,
+      title: observed.title || '',
+      runs: args?.includeRuns ? observed.textRuns || [] : undefined
+    };
+  }
+
+  const results = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: (limit: number) => {
+      const raw = (document.body?.innerText || document.documentElement?.innerText || '').replace(/\s+\n/g, '\n').trim();
+      return {
+        text: raw.slice(0, limit),
+        truncated: raw.length > limit,
+        caps: { maxChars: limit, textChars: Math.min(raw.length, limit), totalTextChars: raw.length },
+        url: window.location.href,
+        title: document.title
+      };
+    },
+    args: [maxChars],
+    world: 'MAIN'
+  });
+  return results[0]?.result || { text: '', truncated: false, caps: { maxChars }, url: null, title: '' };
 }
 
 export async function handleScreenshot(args: CommandArgs = {}, session: SessionName): Promise<any> {

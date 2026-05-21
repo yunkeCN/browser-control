@@ -29,27 +29,29 @@ export interface ProtocolErrorShape {
 }
 
 export interface CommandArgs {
-  navigate: { url: string; newTab?: boolean; tabId?: number };
-  find_tab: { urlIncludes?: string; titleIncludes?: string; active?: boolean };
-  snapshot: { tabId?: number; maxDepth?: number };
-  click: { selector: string; tabId?: number; strategy?: 'auto' | 'cdp_mouse' | 'dom_pointer' | 'element_click'; force?: boolean; button?: 'left' | 'middle' | 'right'; clickCount?: number; modifiers?: string[]; expectChange?: boolean; observe?: ObserveOptions };
+  navigate: { url: string; newTab?: boolean; timeoutMs?: number };
+  find_tab: { urlIncludes?: string; titleIncludes?: string; active?: boolean; attach?: boolean; tabId?: number };
+  snapshot: { tabId?: number; maxDepth?: number; roles?: string[]; tags?: string[]; hasVisibleText?: boolean; textIncludes?: string; viewportOnly?: boolean; maxElements?: number };
+  click: { selector: string; tabId?: number; strategy?: 'auto' | 'cdp_mouse' | 'dom_pointer' | 'element_click'; force?: boolean; button?: 'left' | 'middle' | 'right'; clickCount?: number; modifiers?: string[]; expectChange?: boolean; observe?: ObserveOptions; observeNewTab?: boolean; expectNewTab?: boolean };
   fill: { selector: string; value: string; tabId?: number; strategy?: 'native_setter' | 'text_input' | 'paste_like'; clear?: boolean; commit?: 'change' | 'blur' | 'enter' | 'none'; expectChange?: boolean; observe?: ObserveOptions };
   press: { key: string; selector?: string; tabId?: number; strategy?: 'auto' | 'cdp_keyboard' | 'dom_keyboard'; modifiers?: string[]; expectChange?: boolean; observe?: ObserveOptions };
   select_option: { selector: string; value: string; tabId?: number };
   set_checked: { selector: string; checked: boolean; tabId?: number };
-  wait_for: { selector?: string; text?: string; timeoutMs?: number; tabId?: number };
+  wait_for: { selector?: string; text?: string; state?: 'visible' | 'attached' | 'hidden' | 'detached'; timeoutMs?: number; tabId?: number; expression?: string };
   evaluate: { code: string; tabId?: number };
-  screenshot: { tabId?: number; format?: 'png' | 'jpeg'; quality?: number; fullPage?: boolean };
+  screenshot: { tabId?: number; format?: 'png' | 'jpeg'; quality?: number; fullPage?: boolean; file_name?: string; fileName?: string };
   save_as_pdf: { tabId?: number; paper_format?: 'A4' | 'Letter'; landscape?: boolean; scale?: number; print_background?: boolean; file_name?: string };
   observe_start: { tabId?: number; mode?: 'viewport_text'; baselineId?: string; includeNetworkMarker?: boolean; maxTextChars?: number; maxTextRuns?: number };
   observe_diff: { baselineId: string; tabId?: number; includeCurrent?: boolean; includeNetwork?: boolean; maxAdded?: number; maxRemoved?: number; maxSummaryChars?: number; allowStaleNavigationDiff?: boolean };
-  network_start: { filter?: string; includeResources?: boolean };
-  network_list: { filter?: string };
+  network_start: { filter?: string; includeResources?: boolean; tabId?: number; scope?: 'session' | 'tab' };
+  network_list: { filter?: string; sinceTimestampMs?: number; limit?: number };
   network_detail: { requestId: string };
   network_stop: Record<string, never>;
-  network: { cmd: 'start' | 'list' | 'detail' | 'stop'; filter?: string; requestId?: string; includeResources?: boolean };
+  network: { cmd: 'start' | 'list' | 'detail' | 'stop'; filter?: string; requestId?: string; includeResources?: boolean; tabId?: number; scope?: 'session' | 'tab'; sinceTimestampMs?: number; limit?: number };
   upload: { selector: string; files: string[]; tabId?: number };
-  download: { url?: string; filename?: string; timeoutMs?: number };
+  download: { url: string; filename?: string; saveAs?: boolean };
+  get_text: { tabId?: number; scope?: 'viewport' | 'document'; maxChars?: number; includeRuns?: boolean };
+  attach_tab: { tabId?: number; urlIncludes?: string; titleIncludes?: string; active?: boolean };
   list_tabs: Record<string, never>;
   close_tab: { tabId?: number };
   close_session: Record<string, never>;
@@ -109,5 +111,5 @@ export interface ResultEnvelope<TData = unknown> {
 export const COMMAND_NAMES: readonly CommandName[] = [
   'navigate', 'find_tab', 'snapshot', 'click', 'fill', 'press', 'select_option', 'set_checked', 'wait_for',
   'evaluate', 'screenshot', 'save_as_pdf', 'observe_start', 'observe_diff', 'network', 'network_start', 'network_list', 'network_detail',
-  'network_stop', 'upload', 'download', 'list_tabs', 'close_tab', 'close_session'
+  'network_stop', 'upload', 'download', 'get_text', 'attach_tab', 'list_tabs', 'close_tab', 'close_session'
 ] as const;

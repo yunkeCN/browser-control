@@ -1,5 +1,6 @@
 import { DEFAULT_DAEMON_WS_URL, RECONNECT_DELAY_MS, setDaemonWsUrl } from './runtime-metadata';
-import { activeSessions, sessionTabs } from './sessions';
+import { activeSessions, removeTrackedTab, sessionTabs } from './sessions';
+import { removeNetworkTab } from './handlers/network-cdp';
 import { clearReconnectTimer, closeWebSocket, connectWebSocket, isWebSocketConnected, loadDaemonUrl, resetReconnectDelay, stopKeepAlive } from './transport';
 
 // ─── Message listeners ───────────────────────────────────────────────
@@ -21,6 +22,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: true });
   }
   return true;
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  removeTrackedTab(tabId);
+  removeNetworkTab(tabId);
 });
 
 // ─── Startup ─────────────────────────────────────────────────────────

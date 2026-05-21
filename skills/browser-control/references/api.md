@@ -37,7 +37,7 @@ Commands:
 - `doctor [--json]`: run daemon, Chrome, and extension diagnostics with next steps.
 - `diagnose daemon|chrome|extension [--json]`: show a focused diagnostic subset.
 - `logs [-n N] [-f]`: print or follow daemon logs.
-- `command <name> [--session <name>] [--args <json>] [--timeout-ms <ms>]`: send a browser command envelope to `POST /command`.
+- `command <name> [--session <name>] [--args <json>] [--args-file <path>] [--code-file <path>] [--timeout-ms <ms>] [--id <id>] [--version <version>]`: send a browser command envelope to `POST /command`.
 - `e2e --help`: print live end-to-end test handoff instructions.
 
 Browser command helper examples:
@@ -45,7 +45,10 @@ Browser command helper examples:
 ```bash
 node skills/browser-control/scripts/browser-control.js command snapshot --session demo --args '{}'
 node skills/browser-control/scripts/browser-control.js command click --session demo --args '{"selector":"@e4"}'
+node skills/browser-control/scripts/browser-control.js command evaluate --session demo --code-file ./snippet.js
 ```
+
+Use `--args-file` for large JSON argument objects. Use `--code-file` only with `evaluate`; it reads UTF-8 JavaScript into `args.code` and avoids shell/JSON escaping. Browser Control intentionally does not support `codeBase64`.
 
 ## Command envelope
 
@@ -100,7 +103,9 @@ Open a URL in a new or existing tab.
 {"id":"n1","version":"2026-05-19","session":"demo","command":"navigate","args":{"url":"https://example.com","newTab":true},"timeoutMs":30000}
 ```
 
-Arguments: `url` required, optional `newTab`, optional `tabId`.
+Arguments: `url` required, optional `newTab`, optional `timeoutMs`.
+
+`newTab` defaults to `true`. When `newTab:false`, Browser Control navigates the current session tab if one exists, otherwise it creates a new tab. `args.timeoutMs` controls the tab load wait used by navigation metadata; the envelope-level `timeoutMs` still controls the overall command request timeout.
 
 Stable response fields:
 
@@ -114,19 +119,19 @@ Stable response fields:
 
 Find an existing tab by URL, title, or active state.
 
-Arguments: optional `urlIncludes`, `titleIncludes`, `active`.
+Arguments: optional `urlIncludes`, `titleIncludes`, `active`, `tabId`, and `attach`. By default the first match is attached to the session; pass `attach:false` for lookup-only behavior. Use `attach_tab` when the intent is explicitly to associate an existing tab with the session.
 
 ### `snapshot`
 
 Return an accessibility/DOM snapshot containing visible text, roles, names, attributes, bounding boxes, CSS selectors, and stable `@e` references for the current page state.
 
-Arguments: optional `tabId`, optional `maxDepth`.
+Arguments: optional `tabId`, `maxDepth`, `roles`, `tags`, `hasVisibleText`, `textIncludes`, `viewportOnly`, and `maxElements`. Filters reduce the returned element list and include `totalBeforeFilter`, `returned`, `truncated`, and `filters` metadata; defaults preserve the broad snapshot behavior.
 
 ### `click`
 
 Click an element by `@e` reference or CSS selector.
 
-Arguments: `selector` required, optional `tabId`, `strategy`, `force`, `button`, `clickCount`, `modifiers`, `expectChange`, `observe`.
+Arguments: `selector` required, optional `tabId`, `strategy`, `force`, `button`, `clickCount`, `modifiers`, `expectChange`, `observe`, `observeNewTab`, and `expectNewTab`. New-tab observation is opt-in; ordinary clicks do not automatically attach arbitrary new tabs.
 
 Strategies:
 
@@ -197,7 +202,7 @@ Arguments: `selector` and `checked` required, optional `tabId`.
 
 Wait for a selector or visible text to appear.
 
-Arguments: optional `selector`, optional `text`, optional `timeoutMs`, optional `tabId`.
+Arguments: optional `selector`, optional `text`, optional `state`, optional `timeoutMs`, optional `tabId`, optional `expression`.
 
 When `text` is provided, Browser Control waits for user-visible text using the
 same narrow visible-text semantics as the Action Observation Layer: whitespace is
@@ -206,6 +211,8 @@ password/hidden input content is ignored, and visible control text such as input
 values, placeholders, selected options, image alt text, and ARIA labels may
 match. Prefer `wait_for.text` over custom `evaluate` polling for ordinary UI
 readiness checks.
+
+For selector waits, `state` defaults to `visible`; supported values are `visible`, `attached`, `hidden`, and `detached`. `expression` evaluates a JavaScript expression in the page context and succeeds when it returns a truthy value; prefer `selector` or `text` unless expression polling is specifically needed.
 
 ### `evaluate`
 
@@ -224,11 +231,23 @@ Successful evaluations return JSON-compatible data at `data.result`. Undefined r
 
 Prefer explicit `return ...` for multi-statement snippets to avoid accidental `undefined` results.
 
+### `get_text`
+
+Return capped page text without writing custom JavaScript.
+
+Arguments: optional `tabId`, `scope` (`viewport` default or `document`), `maxChars`, and `includeRuns`. The default viewport scope reuses the same visible-text extraction semantics as observation. Document scope is opt-in and capped. Responses include `text`, `truncated`, `caps`, `url`, and `title`; `runs` are returned only when requested.
+
+```json
+{"command":"get_text","args":{"scope":"viewport","maxChars":4000}}
+```
+
 ### `screenshot`
 
-Capture a viewport or full-page screenshot.
+Capture a viewport screenshot.
 
 Arguments: optional `tabId`, `format` (`png` or `jpeg`), `quality`, `fullPage`.
+
+`fullPage:true` is accepted for forward compatibility, but the current Chrome extension backend still captures the visible viewport. Responses expose `fullPageSupported:false`, `fullPageRequested`, and a note when full-page capture was requested.
 
 Use `bash skills/browser-control/scripts/screenshot.sh` for routine screenshots so the agent receives a file path instead of large image data.
 
@@ -242,9 +261,9 @@ Arguments: optional `tabId`, `paper_format`, `landscape`, `scale`, `print_backgr
 
 ### Network commands
 
-- `network_start`: start or reset capture; args `filter`, `includeResources`.
-- `network_list`: list captured requests; args `filter`.
-- `network_detail`: fetch request/response detail by `requestId`.
+- `network_start`: start or reset capture; optional args `filter`, `includeResources`, `tabId`, and `scope` (`session` or `tab`). `filter`, when provided, must be a URL substring string. Session-scoped capture tracks tabs associated with the session and extends when `navigate` or `attach_tab` adds a tab.
+- `network_list`: list captured requests; optional args `filter`, `sinceTimestampMs`, and `limit`. `filter`, when provided, must be a URL substring string; omit it for no filtering.
+- `network_detail`: fetch request/response detail by `requestId`. Detail responses may merge matching webRequest and CDP records and expose `ids` plus `mergeConfidence`; ambiguous records are not silently merged.
 - `network_stop`: stop capture and clear persisted capture state.
 
 `navigate` also starts API-focused network capture for the session before page load.
@@ -317,7 +336,8 @@ Constraints:
 ### File and tab commands
 
 - `upload`: args `selector`, `files`, optional `tabId`. Browser security may require user cooperation.
-- `download`: args optional `url`, `filename`, `timeoutMs`.
+- `download`: args `url` required, optional `filename` and `saveAs`. The extension currently waits up to 30 seconds for Chrome download completion/interruption metadata.
+- `attach_tab`: explicitly associate an existing tab with the session; args optional `tabId`, `urlIncludes`, `titleIncludes`, `active`.
 - `list_tabs`: list tabs known to the session.
 - `close_tab`: close current or selected tab; optional `tabId`.
 - `close_session`: close all tabs in the session and remove session state.

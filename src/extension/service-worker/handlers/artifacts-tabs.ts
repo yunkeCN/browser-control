@@ -1,6 +1,6 @@
 import { ARTIFACT_SCHEMA_VERSION, EXTENSION_BACKEND_NAME, createArtifactHint, getTabMetadata, nowIso } from '../runtime-metadata';
 import { activeSessions, getActiveTabId, getSessionTabs, sessionTabs, setActiveTab } from '../sessions';
-import { networkCaptures } from './network-cdp';
+import { networkCaptures, removeNetworkTab } from './network-cdp';
 import { performUpload } from '../page-runtime/upload-find';
 import type { CommandArgs, SessionName } from '../../shared/types';
 
@@ -153,6 +153,7 @@ export async function handleCloseTab(args: CommandArgs = {}, session: SessionNam
   await chrome.tabs.remove(tabId);
   const tabs = getSessionTabs(session);
   tabs.delete(tabId);
+  removeNetworkTab(tabId);
 
   return { closed: tabId, session };
 }

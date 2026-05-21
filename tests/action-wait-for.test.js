@@ -88,8 +88,12 @@ test('wait_for docs and protocol expose text semantics', () => {
   const contracts = fs.readFileSync(path.join(root, 'contracts.ts'), 'utf8');
 
   assert.match(contracts, /wait_for:\s*\{[^}]*text\?:\s*string/s);
+  assert.match(contracts, /wait_for:\s*\{[^}]*state\?:\s*'visible' \| 'attached' \| 'hidden' \| 'detached'/s);
+  assert.match(contracts, /wait_for:\s*\{[^}]*expression\?:\s*string/s);
   assert.match(api, /visible text/i);
   assert.match(api, /whitespace/i);
+  assert.match(api, /state.*visible.*attached.*hidden.*detached/is);
+  assert.match(api, /expression.*JavaScript expression/is);
   assert.match(recipes, /\{"text":"Success","timeoutMs":10000\}/);
 });
 

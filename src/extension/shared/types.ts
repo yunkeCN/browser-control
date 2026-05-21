@@ -24,6 +24,8 @@ export type CommandAction =
   | 'upload'
   | 'download'
   | 'save_as_pdf'
+  | 'get_text'
+  | 'attach_tab'
   | 'list_tabs'
   | 'close_tab'
   | 'close_session';
@@ -93,10 +95,13 @@ export interface NetworkCapture {
   requests: NetworkRequest[];
   filter?: string | null;
   tabId?: number | null;
+  tabIds?: number[];
+  scope?: 'session' | 'tab';
   auto?: boolean;
   includeResources?: boolean;
   persistedAt?: string | null;
   debuggerAttachedTabId?: number | null;
+  debuggerAttachedTabIds?: number[];
 }
 
 export interface NetworkRequest {

@@ -1,5 +1,5 @@
 import { NETWORK_API_RESOURCE_TYPES, NETWORK_CAPTURE_LIMIT, NETWORK_LIST_LIMIT, NETWORK_STORAGE_PREFIX, createArtifactHint, nowIso } from '../runtime-metadata';
-import { getActiveTabId } from '../sessions';
+import { getActiveTabId, getTrackedTabIds } from '../sessions';
 import { resolveClickTargetForCdp } from '../page-runtime/cdp-target';
 import type { ActionDebuggerLease, CommandArgs, NetworkCapture, NetworkRequest, SessionName } from '../../shared/types';
 
@@ -7,11 +7,11 @@ type DebuggerSource = chrome.debugger.Debuggee;
 type DebuggerParams = Record<string, any>;
 
 export async function handleNetwork(args: CommandArgs = {}, session: SessionName): Promise<any> {
-  const { cmd, filter, requestId, includeResources = false, sinceTimestampMs, limit } = args || {};
+  const { cmd, filter, requestId, includeResources = false, sinceTimestampMs, limit, tabId, scope } = args || {};
 
   switch (cmd) {
     case 'start':
-      return startNetworkCapture(session, filter, includeResources);
+      return startNetworkCapture(session, filter, includeResources, { tabId, scope });
     case 'stop':
       return stopNetworkCapture(session);
     case 'list':
@@ -59,6 +59,8 @@ async function loadPersistedNetworkCapture(session: SessionName): Promise<Networ
       requests: value.requests.slice(-NETWORK_CAPTURE_LIMIT),
       filter: value.filter || null,
       tabId: value.tabId || null,
+      tabIds: Array.isArray(value.tabIds) ? value.tabIds : (value.tabId ? [value.tabId] : []),
+      scope: value.scope || (value.tabId ? 'tab' : 'session'),
       auto: Boolean(value.auto),
       includeResources: Boolean(value.includeResources),
       persistedAt: value.persistedAt || null
@@ -81,6 +83,8 @@ function persistNetworkCaptureSoon(session: SessionName, capture: NetworkCapture
           session,
           filter: capture.filter || null,
           tabId: capture.tabId || null,
+          tabIds: capture.tabIds || [],
+          scope: capture.scope || 'session',
           auto: Boolean(capture.auto),
           includeResources: Boolean(capture.includeResources),
           persistedAt: nowIso(),
@@ -109,6 +113,28 @@ function isApiResourceType(type: unknown): boolean {
   return NETWORK_API_RESOURCE_TYPES.has(String(type || '').toLowerCase());
 }
 
+function captureTracksTab(capture: NetworkCapture, tabId: unknown): boolean {
+  const id = Number(tabId);
+  const ids = Array.isArray(capture.tabIds) ? capture.tabIds : (capture.tabId ? [capture.tabId] : []);
+  if (!ids.length) return capture.scope !== 'session';
+  if (!Number.isFinite(id) || id < 0) return true;
+  return ids.includes(id);
+}
+
+function debuggerTabIds(capture: NetworkCapture | null | undefined): number[] {
+  if (!capture) return [];
+  return Array.isArray(capture.debuggerAttachedTabIds) ? capture.debuggerAttachedTabIds : (capture.debuggerAttachedTabId ? [capture.debuggerAttachedTabId] : []);
+}
+
+export function removeNetworkTab(tabId: number): void {
+  for (const capture of networkCaptures.values()) {
+    capture.tabIds = (capture.tabIds || []).filter(id => id !== tabId);
+    capture.debuggerAttachedTabIds = debuggerTabIds(capture).filter(id => id !== tabId);
+    if (capture.tabId === tabId) capture.tabId = capture.tabIds?.[0] || null;
+    if (capture.debuggerAttachedTabId === tabId) capture.debuggerAttachedTabId = capture.debuggerAttachedTabIds?.[0] || null;
+  }
+}
+
 function shouldCaptureRequest(capture: NetworkCapture, url: unknown, type: unknown): boolean {
   if (!shouldCaptureUrl(capture, url)) return false;
   if (capture.includeResources) return true;
@@ -124,7 +150,7 @@ function ensureDebuggerListener(): void {
   if (debuggerListenerInstalled || !chrome.debugger?.onEvent) return;
   chrome.debugger.onEvent.addListener((source, method, params) => {
     for (const [session, capture] of networkCaptures) {
-      if (capture.tabId && source.tabId !== capture.tabId) continue;
+      if (!captureTracksTab(capture, source.tabId)) continue;
       handleDebuggerNetworkEvent(session, capture, method, params || {}, source).catch(() => {});
     }
   });
@@ -225,20 +251,14 @@ async function handleDebuggerNetworkEvent(
 
 async function attachDebuggerForCapture(capture: NetworkCapture, tabId: number | null | undefined): Promise<string> {
   if (!tabId || !chrome.debugger) return 'not_attached';
-  if (capture.debuggerAttachedTabId === tabId) return 'attached';
-  if (capture.debuggerAttachedTabId && capture.debuggerAttachedTabId !== tabId) {
-    try {
-      await chrome.debugger.detach({ tabId: capture.debuggerAttachedTabId });
-    } catch {
-      // Old tab may already be gone or detached.
-    }
-  }
+  if (debuggerTabIds(capture).includes(tabId)) return 'attached';
 
   try {
     ensureDebuggerListener();
     await chrome.debugger.attach({ tabId }, '1.3');
     await chrome.debugger.sendCommand({ tabId }, 'Network.enable', { maxResourceBufferSize: 10_000_000, maxTotalBufferSize: 50_000_000 });
-    capture.debuggerAttachedTabId = tabId;
+    capture.debuggerAttachedTabIds = [...new Set([...debuggerTabIds(capture), tabId])];
+    capture.debuggerAttachedTabId = capture.debuggerAttachedTabIds[0] || tabId;
     return 'attached';
   } catch (err: any) {
     return `unavailable:${err?.message || String(err)}`;
@@ -246,26 +266,37 @@ async function attachDebuggerForCapture(capture: NetworkCapture, tabId: number |
 }
 
 export async function ensureNetworkCapture(session: SessionName, options: any = {}): Promise<any> {
-  const tabId = options.tabId || getActiveTabId(session);
+  const explicitTabId = options.tabId || null;
+  const activeTabId = getActiveTabId(session);
+  const scope = options.scope || (explicitTabId ? 'tab' : 'session');
+  const tabId = explicitTabId || activeTabId;
   const reset = Boolean(options.reset);
   let capture = reset ? null : networkCaptures.get(session);
   if (!capture && !reset) capture = await loadPersistedNetworkCapture(session);
-  if (!capture) capture = { requests: [], filter: null, tabId: null, auto: false };
+  if (!capture) capture = { requests: [], filter: null, tabId: null, tabIds: [], scope, auto: false };
 
   capture.filter = options.filter !== undefined ? (options.filter || null) : (capture.filter || null);
   capture.includeResources = Boolean(options.includeResources || capture.includeResources);
-  capture.tabId = tabId || capture.tabId || null;
+  capture.scope = scope;
+  const tracked = scope === 'tab' ? (tabId ? [tabId] : []) : [...new Set([...getTrackedTabIds(session), ...(tabId ? [tabId] : []), ...(capture.tabIds || [])])];
+  capture.tabIds = tracked;
+  capture.tabId = scope === 'tab' ? (tabId || capture.tabId || null) : (capture.tabId || tracked[0] || null);
   capture.auto = Boolean(capture.auto || options.auto);
   networkCaptures.set(session, capture);
 
   const webRequest = installWebRequestListeners();
-  const debuggerStatus = await attachDebuggerForCapture(capture, capture.tabId);
+  const debuggerTargets = capture.scope === 'session' ? (capture.tabIds || []) : (capture.tabId ? [capture.tabId] : []);
+  const debuggerStatuses = [];
+  for (const id of debuggerTargets) debuggerStatuses.push(`${id}:${await attachDebuggerForCapture(capture, id)}`);
+  const debuggerStatus = debuggerStatuses.join(',') || 'not_attached';
   persistNetworkCaptureSoon(session, capture);
 
   return {
     status: 'capturing',
     session,
     tabId: capture.tabId || null,
+    captureScope: capture.scope || 'session',
+    trackedTabIds: capture.tabIds || [],
     auto: Boolean(capture.auto),
     mode: capture.includeResources ? 'all' : 'api-only',
     stored: capture.requests.length,
@@ -274,17 +305,13 @@ export async function ensureNetworkCapture(session: SessionName, options: any = 
   };
 }
 
-export async function startNetworkCapture(session: SessionName, filter: string | null | undefined, includeResources = false): Promise<any> {
+export async function startNetworkCapture(session: SessionName, filter: string | null | undefined, includeResources = false, options: any = {}): Promise<any> {
   const existing = networkCaptures.get(session);
-  if (existing?.debuggerAttachedTabId || existing?.tabId) {
-    try {
-      await chrome.debugger.detach({ tabId: (existing.debuggerAttachedTabId || existing.tabId) as number });
-    } catch {
-      // Ignore detach failures before resetting the capture buffer.
-    }
+  for (const id of debuggerTabIds(existing as any)) {
+    try { await chrome.debugger.detach({ tabId: id }); } catch { /* Ignore detach failures before reset. */ }
   }
   await clearPersistedNetworkCapture(session);
-  return ensureNetworkCapture(session, { filter, includeResources, reset: true });
+  return ensureNetworkCapture(session, { filter, includeResources, reset: true, tabId: options.tabId, scope: options.scope });
 }
 
 export async function stopNetworkCapture(session: SessionName): Promise<any> {
@@ -292,12 +319,8 @@ export async function stopNetworkCapture(session: SessionName): Promise<any> {
   networkCaptures.delete(session);
   await clearPersistedNetworkCapture(session);
 
-  if (capture?.debuggerAttachedTabId || capture?.tabId) {
-    try {
-      await chrome.debugger.detach({ tabId: (capture.debuggerAttachedTabId || capture.tabId) as number });
-    } catch {
-      // Not attached or already detached.
-    }
+  for (const id of debuggerTabIds(capture as any)) {
+    try { await chrome.debugger.detach({ tabId: id }); } catch { /* Not attached or already detached. */ }
   }
 
   return { status: 'stopped', session };
@@ -305,7 +328,7 @@ export async function stopNetworkCapture(session: SessionName): Promise<any> {
 
 function findNetworkDebuggerCapture(tabId: number): { session: SessionName; capture: NetworkCapture } | null {
   for (const [session, capture] of networkCaptures) {
-    if (capture?.debuggerAttachedTabId === tabId) return { session, capture };
+    if (debuggerTabIds(capture).includes(tabId)) return { session, capture };
   }
   return null;
 }
@@ -506,7 +529,7 @@ function extractRequestBody(details: any): unknown {
 function networkListener(details: any): void {
   // Store request for all active sessions.
   for (const [session, capture] of networkCaptures) {
-    if (capture.tabId && details.tabId !== -1 && details.tabId !== capture.tabId) continue;
+    if (!captureTracksTab(capture, details.tabId)) continue;
     if (shouldCaptureRequest(capture, details.url, details.type)) {
       upsertCapturedRequest(capture, {
         id: details.requestId,
@@ -527,7 +550,7 @@ function networkListener(details: any): void {
 
 function networkCompletedListener(details: any): void {
   for (const [session, capture] of networkCaptures) {
-    if (capture.tabId && details.tabId !== -1 && details.tabId !== capture.tabId) continue;
+    if (!captureTracksTab(capture, details.tabId)) continue;
     const req = capture.requests.find(r => r.webRequestId === details.requestId || r.id === details.requestId || r.url === details.url);
     if (req) {
       req.status = 'complete';
@@ -568,6 +591,8 @@ async function listNetworkRequests(session: SessionName, filter: string | null |
   return {
     session,
     tabId: capture.tabId || null,
+    captureScope: capture.scope || 'session',
+    trackedTabIds: capture.tabIds || [],
     auto: Boolean(capture.auto),
     mode: capture.includeResources ? 'all' : 'api-only',
     stored: capture.requests.length,
@@ -607,37 +632,87 @@ async function getNetworkRequestDetail(session: SessionName, requestId: string):
   if (!capture) throw new Error('No network capture for session');
   const known = capture.requests.find(r => r.id === requestId || r.webRequestId === requestId || r.cdpRequestId === requestId) || null;
   if (!known) return { requestId, body: null, error: 'Request not found in capture buffer' };
+  const merged = mergeNetworkRequest(capture.requests, known);
 
-  const textLength = typeof known.body === 'string' ? known.body.length : 0;
+  const textLength = typeof merged.body === 'string' ? merged.body.length : 0;
   return {
     requestId,
-    id: known.id,
-    webRequestId: known.webRequestId || null,
-    cdpRequestId: known.cdpRequestId || null,
-    url: known.url || null,
-    method: known.method || null,
-    status: known.status || null,
-    statusCode: known.statusCode || null,
-    statusText: known.statusText || null,
-    requestHeaders: known.requestHeaders || null,
-    requestBody: known.requestBody || null,
-    responseHeaders: known.responseHeaders || [],
-    mimeType: known.mimeType || null,
-    body: known.body || null,
-    json: known.json || null,
-    base64Encoded: Boolean(known.base64Encoded),
+    id: merged.id,
+    ids: {
+      id: merged.id,
+      webRequestId: merged.webRequestId || null,
+      cdpRequestId: merged.cdpRequestId || null
+    },
+    webRequestId: merged.webRequestId || null,
+    cdpRequestId: merged.cdpRequestId || null,
+    mergeConfidence: merged.mergeConfidence,
+    mergedFrom: merged.mergedFrom,
+    url: merged.url || null,
+    method: merged.method || null,
+    tabId: merged.tabId || null,
+    status: merged.status || null,
+    statusCode: merged.statusCode || null,
+    statusText: merged.statusText || null,
+    requestHeaders: merged.requestHeaders || null,
+    requestBody: merged.requestBody || null,
+    responseHeaders: merged.responseHeaders || [],
+    mimeType: merged.mimeType || null,
+    body: merged.body || null,
+    json: merged.json || null,
+    base64Encoded: Boolean(merged.base64Encoded),
     bodyLength: textLength,
-    bodyError: known.bodyError || null,
+    bodyError: merged.bodyError || null,
     artifactRecommended: textLength > 16 * 1024,
     artifact: textLength > 16 * 1024 ? createArtifactHint('network', {
-      ext: known.base64Encoded ? 'bin' : (known.mimeType === 'application/json' ? 'json' : 'txt'),
+      ext: merged.base64Encoded ? 'bin' : (merged.mimeType === 'application/json' ? 'json' : 'txt'),
       fileName: `network-${requestId}`,
-      mimeType: known.base64Encoded ? 'application/octet-stream' : (known.mimeType || 'text/plain'),
-      sizeBytes: known.base64Encoded ? Math.floor(textLength * 0.75) : textLength,
-      encoding: known.base64Encoded ? 'base64' : 'utf8',
+      mimeType: merged.base64Encoded ? 'application/octet-stream' : (merged.mimeType || 'text/plain'),
+      sizeBytes: merged.base64Encoded ? Math.floor(textLength * 0.75) : textLength,
+      encoding: merged.base64Encoded ? 'base64' : 'utf8',
       session,
-      tabId: known.tabId || capture.tabId || null,
-      url: known.url || null
+      tabId: merged.tabId || capture.tabId || null,
+      url: merged.url || null
     }) : null
   };
+}
+
+function mergeNetworkRequest(requests: NetworkRequest[], known: NetworkRequest): NetworkRequest & { mergeConfidence: string; mergedFrom: string[] } {
+  const exactIds = new Set([known.id, known.webRequestId, known.cdpRequestId].filter(Boolean));
+  let parts = requests.filter(r => exactIds.has(r.id) || exactIds.has(r.webRequestId) || exactIds.has(r.cdpRequestId));
+  let mergeConfidence = parts.length > 1 ? 'exact' : 'single';
+  if (parts.length <= 1) {
+    const knownTs = capturedRequestTimestampMs(known);
+    const siblings = requests.filter(r => {
+      if (r === known) return false;
+      if (!known.url || r.url !== known.url) return false;
+      if ((known.method || null) !== (r.method || null)) return false;
+      if (known.tabId !== undefined && r.tabId !== undefined && known.tabId !== r.tabId) return false;
+      const ts = capturedRequestTimestampMs(r);
+      return knownTs === null || ts === null || Math.abs(ts - knownTs) <= 2000;
+    });
+    if (siblings.length === 1) {
+      parts = [known, siblings[0]];
+      mergeConfidence = 'heuristic';
+    } else if (siblings.length > 1) {
+      mergeConfidence = 'ambiguous';
+    }
+  }
+  const merged: any = { ...known };
+  for (const part of parts) {
+    for (const [key, value] of Object.entries(part)) {
+      if (value !== undefined && value !== null && (merged[key] === undefined || merged[key] === null || merged[key] === '')) merged[key] = value;
+    }
+    if (part.webRequestId) merged.webRequestId = part.webRequestId;
+    if (part.cdpRequestId) merged.cdpRequestId = part.cdpRequestId;
+    if (part.requestBody !== undefined && part.requestBody !== null) merged.requestBody = part.requestBody;
+    if (typeof part.body === 'string') {
+      merged.body = part.body;
+      merged.bodyLength = part.bodyLength;
+      merged.base64Encoded = part.base64Encoded;
+      merged.json = part.json;
+    }
+  }
+  merged.mergeConfidence = mergeConfidence;
+  merged.mergedFrom = parts.map(p => p.id);
+  return merged;
 }

@@ -411,7 +411,26 @@ async function diagnose(kind, json = false) {
   console.log(JSON.stringify(data, null, 2));
 }
 function usage() {
-  console.log(`Browser Control CLI\n\nUsage: browser-control <command> [options]\n\nCommands:\n  status [--json]           Show daemon status\n  doctor [--json]           Run cross-platform daemon/chrome/extension diagnostics\n  diagnose <target> [--json] Diagnose daemon, chrome, or extension\n  start [--json]            Start the daemon\n  stop [--json]             Stop the daemon\n  restart                   Restart the daemon\n  logs [-n N] [-f]          Show recent logs\n  command <name> [options]  Send a browser command envelope to /command\n  e2e --help                Show live E2E handoff instructions\n\nBrowser command options:\n  --session <name>          Session name (default: default)\n  --args <json>             Command args as JSON object (default: {})\n  --timeout-ms <ms>         Command timeout in milliseconds (default: 30000)\n  --id <id>                 Request id (default: generated)\n  --version <version>       Protocol version (default: ${PROTOCOL_VERSION})\n\nDaemon URL: http://${HOST}:${PORT}\nWebSocket:  ws://${HOST}:${PORT}/ws\nLog dir:    ${LOG_DIR}`);
+  console.log(`Browser Control CLI\n\nUsage: browser-control <command> [options]\n\nCommands:\n  status [--json]           Show daemon status\n  doctor [--json]           Run cross-platform daemon/chrome/extension diagnostics\n  diagnose <target> [--json] Diagnose daemon, chrome, or extension\n  start [--json]            Start the daemon\n  stop [--json]             Stop the daemon\n  restart                   Restart the daemon\n  logs [-n N] [-f]          Show recent logs\n  command <name> [options]  Send a browser command envelope to /command\n  e2e --help                Show live E2E handoff instructions\n\nBrowser command options:\n  --session <name>          Session name (default: default)\n  --args <json>             Command args as JSON object (default: {})
+  --args-file <path>        Read command args as a UTF-8 JSON object from a file
+  --code-file <path>        For evaluate, read UTF-8 JavaScript source into args.code\n  --timeout-ms <ms>         Command timeout in milliseconds (default: 30000)\n  --id <id>                 Request id (default: generated)\n  --version <version>       Protocol version (default: ${PROTOCOL_VERSION})\n\nDaemon URL: http://${HOST}:${PORT}\nWebSocket:  ws://${HOST}:${PORT}/ws\nLog dir:    ${LOG_DIR}`);
+}
+
+function readUtf8FileOption(filePath, label, maxBytes = 1024 * 1024) {
+  if (!filePath) throw new Error(`${label} requires a value`);
+  const resolved = path.resolve(process.cwd(), filePath);
+  let stat;
+  try { stat = fs.statSync(resolved); } catch (err) { throw new Error(`${label} cannot be read: ${err.message}`); }
+  if (!stat.isFile()) throw new Error(`${label} must point to a file`);
+  if (stat.size > maxBytes) throw new Error(`${label} exceeds ${maxBytes} bytes`);
+  try { return fs.readFileSync(resolved, 'utf8'); } catch (err) { throw new Error(`${label} cannot be read: ${err.message}`); }
+}
+
+function parseJsonObject(raw, label) {
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch (err) { throw new Error(`${label} must be valid JSON: ${err.message}`); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${label} must be a JSON object`);
+  return parsed;
 }
 
 function parseBrowserCommandArgs(argv) {
@@ -435,8 +454,15 @@ function parseBrowserCommandArgs(argv) {
     if (arg === '--session') parsed.session = readValue(arg);
     else if (arg === '--args') {
       const raw = readValue(arg);
-      try { parsed.args = JSON.parse(raw); } catch (err) { throw new Error(`--args must be valid JSON: ${err.message}`); }
-      if (!parsed.args || typeof parsed.args !== 'object' || Array.isArray(parsed.args)) throw new Error('--args must be a JSON object');
+      parsed.args = parseJsonObject(raw, '--args');
+    } else if (arg === '--args-file') {
+      const raw = readUtf8FileOption(readValue(arg), '--args-file');
+      parsed.args = parseJsonObject(raw, '--args-file');
+    } else if (arg === '--code-file') {
+      const code = readUtf8FileOption(readValue(arg), '--code-file');
+      if (parsed.command !== 'evaluate') throw new Error('--code-file is only supported for the evaluate command');
+      if (parsed.args.code !== undefined && parsed.args.code !== code) throw new Error('--code-file conflicts with args.code; provide code in only one place');
+      parsed.args = { ...parsed.args, code };
     } else if (arg === '--timeout-ms') {
       parsed.timeoutMs = Number(readValue(arg));
       if (!Number.isFinite(parsed.timeoutMs) || parsed.timeoutMs <= 0) throw new Error('--timeout-ms must be a positive number');

@@ -85,7 +85,7 @@ node skills/browser-control/scripts/browser-control.js <command> [options]
 }
 ```
 
-支持的命令包括：`navigate`、`find_tab`、`snapshot`、`click`、`fill`、`press`、`select_option`、`set_checked`、`wait_for`、`evaluate`、`screenshot`、`save_as_pdf`、`network_start`、`network_list`、`network_detail`、`network_stop`、`upload`、`download`、`list_tabs`、`close_tab`、`close_session`。
+支持的命令包括：`navigate`、`find_tab`、`snapshot`、`click`、`fill`、`press`、`select_option`、`set_checked`、`wait_for`、`evaluate`、`get_text`、`screenshot`、`save_as_pdf`、`network_start`、`network_list`、`network_detail`、`network_stop`、`upload`、`download`、`attach_tab`、`list_tabs`、`close_tab`、`close_session`。
 
 完整 API 与 CLI 参考见 `skills/browser-control/references/api.md`。
 

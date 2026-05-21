@@ -78,6 +78,8 @@ test('fixture E2E: daemon validates commands and dispatches through extension We
       wait_for: { ...base, waited: true },
       screenshot: { ...base, format: 'png', data: Buffer.from('fake-png').toString('base64'), dataLength: 12 },
       save_as_pdf: { ...base, format: 'pdf', data: Buffer.from('fake-pdf').toString('base64'), dataLength: 12 },
+      get_text: { ...base, text: 'Fixture text', truncated: false, caps: { maxChars: 12000 }, url: 'http://fixture.local', title: 'Fixture' },
+      attach_tab: { session: msg.session, attached: 101, tab: { id: 101, title: 'Fixture', url: 'http://fixture.local' }, tabs: [{ id: 101, title: 'Fixture' }] },
       list_tabs: { session: msg.session, tabs: [{ id: 101, title: 'Fixture' }] },
       close_session: { closed: msg.session, tabCount: 1 }
     };
@@ -106,6 +108,8 @@ test('fixture E2E: daemon validates commands and dispatches through extension We
     ['press', { key: 'Enter' }],
     ['wait_for', { selector: '#done' }],
     ['wait_for', { text: 'Done' }],
+    ['get_text', { maxChars: 1000 }],
+    ['attach_tab', { urlIncludes: 'fixture.local' }],
     ['list_tabs', {}]
   ]) {
     const res = await request('POST', '/command', { command, args, session: 'fixture' });

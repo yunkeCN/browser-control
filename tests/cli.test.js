@@ -133,3 +133,49 @@ test('command helper rejects invalid JSON args', () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /--args must be valid JSON/);
 });
+
+
+test('command helper accepts --args-file and evaluate --code-file', async (t) => {
+  let received = null;
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      received = JSON.parse(body);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, command: received.command, args: received.args }));
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-cli-'));
+  const argsFile = path.join(dir, 'args.json');
+  const codeFile = path.join(dir, 'code.js');
+  fs.writeFileSync(argsFile, JSON.stringify({ tabId: 42 }), 'utf8');
+  fs.writeFileSync(codeFile, 'return { title: document.title, path: location.pathname }', 'utf8');
+
+  const result = await spawnCli([
+    'command', 'evaluate', '--args-file', argsFile, '--code-file', codeFile
+  ], { BROWSER_CONTROL_PORT: String(server.address().port) });
+
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(received.command, 'evaluate');
+  assert.equal(received.args.tabId, 42);
+  assert.match(received.args.code, /document\.title/);
+});
+
+test('command helper rejects invalid --args-file JSON object and non-evaluate --code-file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-cli-invalid-'));
+  const arrayFile = path.join(dir, 'array.json');
+  const codeFile = path.join(dir, 'code.js');
+  fs.writeFileSync(arrayFile, '[]', 'utf8');
+  fs.writeFileSync(codeFile, 'return 1', 'utf8');
+
+  const invalidArgs = spawnSync(process.execPath, [cli, 'command', 'snapshot', '--args-file', arrayFile], { encoding: 'utf8' });
+  assert.notEqual(invalidArgs.status, 0);
+  assert.match(invalidArgs.stderr, /--args-file must be a JSON object/);
+
+  const invalidCode = spawnSync(process.execPath, [cli, 'command', 'snapshot', '--code-file', codeFile], { encoding: 'utf8' });
+  assert.notEqual(invalidCode.status, 0);
+  assert.match(invalidCode.stderr, /--code-file is only supported for the evaluate command/);
+});

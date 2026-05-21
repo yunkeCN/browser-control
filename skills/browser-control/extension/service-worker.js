@@ -91,7 +91,11 @@
         "network",
         "cdpMouse",
         "cdpKeyboard",
-        "domPointer"
+        "domPointer",
+        "get_text",
+        "attach_tab",
+        "sessionNetworkCapture",
+        "snapshotFilters"
       ];
       extensionRuntimeMetadata = null;
     }
@@ -108,6 +112,14 @@
     const tabs = getSessionTabs(session);
     const arr = [...tabs];
     return arr.length > 0 ? arr[arr.length - 1] : null;
+  }
+  function getTrackedTabIds(session) {
+    return [...getSessionTabs(session)];
+  }
+  function removeTrackedTab(tabId) {
+    for (const tabs of sessionTabs.values()) {
+      tabs.delete(tabId);
+    }
   }
   async function setActiveTab(session, tabId) {
     const tabs = getSessionTabs(session);
@@ -206,10 +218,10 @@
 
   // src/extension/service-worker/handlers/network-cdp.ts
   async function handleNetwork(args = {}, session) {
-    const { cmd, filter, requestId, includeResources = false, sinceTimestampMs, limit } = args || {};
+    const { cmd, filter, requestId, includeResources = false, sinceTimestampMs, limit, tabId, scope } = args || {};
     switch (cmd) {
       case "start":
-        return startNetworkCapture(session, filter, includeResources);
+        return startNetworkCapture(session, filter, includeResources, { tabId, scope });
       case "stop":
         return stopNetworkCapture(session);
       case "list":
@@ -249,6 +261,8 @@
         requests: value.requests.slice(-NETWORK_CAPTURE_LIMIT),
         filter: value.filter || null,
         tabId: value.tabId || null,
+        tabIds: Array.isArray(value.tabIds) ? value.tabIds : value.tabId ? [value.tabId] : [],
+        scope: value.scope || (value.tabId ? "tab" : "session"),
         auto: Boolean(value.auto),
         includeResources: Boolean(value.includeResources),
         persistedAt: value.persistedAt || null
@@ -270,6 +284,8 @@
             session,
             filter: capture.filter || null,
             tabId: capture.tabId || null,
+            tabIds: capture.tabIds || [],
+            scope: capture.scope || "session",
             auto: Boolean(capture.auto),
             includeResources: Boolean(capture.includeResources),
             persistedAt: nowIso(),
@@ -293,6 +309,25 @@
   function isApiResourceType(type) {
     return NETWORK_API_RESOURCE_TYPES.has(String(type || "").toLowerCase());
   }
+  function captureTracksTab(capture, tabId) {
+    const id = Number(tabId);
+    const ids = Array.isArray(capture.tabIds) ? capture.tabIds : capture.tabId ? [capture.tabId] : [];
+    if (!ids.length) return capture.scope !== "session";
+    if (!Number.isFinite(id) || id < 0) return true;
+    return ids.includes(id);
+  }
+  function debuggerTabIds(capture) {
+    if (!capture) return [];
+    return Array.isArray(capture.debuggerAttachedTabIds) ? capture.debuggerAttachedTabIds : capture.debuggerAttachedTabId ? [capture.debuggerAttachedTabId] : [];
+  }
+  function removeNetworkTab(tabId) {
+    for (const capture of networkCaptures.values()) {
+      capture.tabIds = (capture.tabIds || []).filter((id) => id !== tabId);
+      capture.debuggerAttachedTabIds = debuggerTabIds(capture).filter((id) => id !== tabId);
+      if (capture.tabId === tabId) capture.tabId = capture.tabIds?.[0] || null;
+      if (capture.debuggerAttachedTabId === tabId) capture.debuggerAttachedTabId = capture.debuggerAttachedTabIds?.[0] || null;
+    }
+  }
   function shouldCaptureRequest(capture, url, type) {
     if (!shouldCaptureUrl(capture, url)) return false;
     if (capture.includeResources) return true;
@@ -306,7 +341,7 @@
     if (debuggerListenerInstalled || !chrome.debugger?.onEvent) return;
     chrome.debugger.onEvent.addListener((source2, method, params) => {
       for (const [session, capture] of networkCaptures) {
-        if (capture.tabId && source2.tabId !== capture.tabId) continue;
+        if (!captureTracksTab(capture, source2.tabId)) continue;
         handleDebuggerNetworkEvent(session, capture, method, params || {}, source2).catch(() => {
         });
       }
@@ -399,41 +434,47 @@
   }
   async function attachDebuggerForCapture(capture, tabId) {
     if (!tabId || !chrome.debugger) return "not_attached";
-    if (capture.debuggerAttachedTabId === tabId) return "attached";
-    if (capture.debuggerAttachedTabId && capture.debuggerAttachedTabId !== tabId) {
-      try {
-        await chrome.debugger.detach({ tabId: capture.debuggerAttachedTabId });
-      } catch {
-      }
-    }
+    if (debuggerTabIds(capture).includes(tabId)) return "attached";
     try {
       ensureDebuggerListener();
       await chrome.debugger.attach({ tabId }, "1.3");
       await chrome.debugger.sendCommand({ tabId }, "Network.enable", { maxResourceBufferSize: 1e7, maxTotalBufferSize: 5e7 });
-      capture.debuggerAttachedTabId = tabId;
+      capture.debuggerAttachedTabIds = [.../* @__PURE__ */ new Set([...debuggerTabIds(capture), tabId])];
+      capture.debuggerAttachedTabId = capture.debuggerAttachedTabIds[0] || tabId;
       return "attached";
     } catch (err) {
       return `unavailable:${err?.message || String(err)}`;
     }
   }
   async function ensureNetworkCapture(session, options = {}) {
-    const tabId = options.tabId || getActiveTabId(session);
+    const explicitTabId = options.tabId || null;
+    const activeTabId = getActiveTabId(session);
+    const scope = options.scope || (explicitTabId ? "tab" : "session");
+    const tabId = explicitTabId || activeTabId;
     const reset = Boolean(options.reset);
     let capture = reset ? null : networkCaptures.get(session);
     if (!capture && !reset) capture = await loadPersistedNetworkCapture(session);
-    if (!capture) capture = { requests: [], filter: null, tabId: null, auto: false };
+    if (!capture) capture = { requests: [], filter: null, tabId: null, tabIds: [], scope, auto: false };
     capture.filter = options.filter !== void 0 ? options.filter || null : capture.filter || null;
     capture.includeResources = Boolean(options.includeResources || capture.includeResources);
-    capture.tabId = tabId || capture.tabId || null;
+    capture.scope = scope;
+    const tracked = scope === "tab" ? tabId ? [tabId] : [] : [.../* @__PURE__ */ new Set([...getTrackedTabIds(session), ...tabId ? [tabId] : [], ...capture.tabIds || []])];
+    capture.tabIds = tracked;
+    capture.tabId = scope === "tab" ? tabId || capture.tabId || null : capture.tabId || tracked[0] || null;
     capture.auto = Boolean(capture.auto || options.auto);
     networkCaptures.set(session, capture);
     const webRequest = installWebRequestListeners();
-    const debuggerStatus = await attachDebuggerForCapture(capture, capture.tabId);
+    const debuggerTargets = capture.scope === "session" ? capture.tabIds || [] : capture.tabId ? [capture.tabId] : [];
+    const debuggerStatuses = [];
+    for (const id of debuggerTargets) debuggerStatuses.push(`${id}:${await attachDebuggerForCapture(capture, id)}`);
+    const debuggerStatus = debuggerStatuses.join(",") || "not_attached";
     persistNetworkCaptureSoon(session, capture);
     return {
       status: "capturing",
       session,
       tabId: capture.tabId || null,
+      captureScope: capture.scope || "session",
+      trackedTabIds: capture.tabIds || [],
       auto: Boolean(capture.auto),
       mode: capture.includeResources ? "all" : "api-only",
       stored: capture.requests.length,
@@ -441,24 +482,24 @@
       debugger: debuggerStatus
     };
   }
-  async function startNetworkCapture(session, filter, includeResources = false) {
+  async function startNetworkCapture(session, filter, includeResources = false, options = {}) {
     const existing = networkCaptures.get(session);
-    if (existing?.debuggerAttachedTabId || existing?.tabId) {
+    for (const id of debuggerTabIds(existing)) {
       try {
-        await chrome.debugger.detach({ tabId: existing.debuggerAttachedTabId || existing.tabId });
+        await chrome.debugger.detach({ tabId: id });
       } catch {
       }
     }
     await clearPersistedNetworkCapture(session);
-    return ensureNetworkCapture(session, { filter, includeResources, reset: true });
+    return ensureNetworkCapture(session, { filter, includeResources, reset: true, tabId: options.tabId, scope: options.scope });
   }
   async function stopNetworkCapture(session) {
     const capture = networkCaptures.get(session);
     networkCaptures.delete(session);
     await clearPersistedNetworkCapture(session);
-    if (capture?.debuggerAttachedTabId || capture?.tabId) {
+    for (const id of debuggerTabIds(capture)) {
       try {
-        await chrome.debugger.detach({ tabId: capture.debuggerAttachedTabId || capture.tabId });
+        await chrome.debugger.detach({ tabId: id });
       } catch {
       }
     }
@@ -466,7 +507,7 @@
   }
   function findNetworkDebuggerCapture(tabId) {
     for (const [session, capture] of networkCaptures) {
-      if (capture?.debuggerAttachedTabId === tabId) return { session, capture };
+      if (debuggerTabIds(capture).includes(tabId)) return { session, capture };
     }
     return null;
   }
@@ -651,7 +692,7 @@
   }
   function networkListener(details) {
     for (const [session, capture] of networkCaptures) {
-      if (capture.tabId && details.tabId !== -1 && details.tabId !== capture.tabId) continue;
+      if (!captureTracksTab(capture, details.tabId)) continue;
       if (shouldCaptureRequest(capture, details.url, details.type)) {
         upsertCapturedRequest(capture, {
           id: details.requestId,
@@ -671,7 +712,7 @@
   }
   function networkCompletedListener(details) {
     for (const [session, capture] of networkCaptures) {
-      if (capture.tabId && details.tabId !== -1 && details.tabId !== capture.tabId) continue;
+      if (!captureTracksTab(capture, details.tabId)) continue;
       const req = capture.requests.find((r) => r.webRequestId === details.requestId || r.id === details.requestId || r.url === details.url);
       if (req) {
         req.status = "complete";
@@ -709,6 +750,8 @@
     return {
       session,
       tabId: capture.tabId || null,
+      captureScope: capture.scope || "session",
+      trackedTabIds: capture.tabIds || [],
       auto: Boolean(capture.auto),
       mode: capture.includeResources ? "all" : "api-only",
       stored: capture.requests.length,
@@ -747,38 +790,87 @@
     if (!capture) throw new Error("No network capture for session");
     const known = capture.requests.find((r) => r.id === requestId || r.webRequestId === requestId || r.cdpRequestId === requestId) || null;
     if (!known) return { requestId, body: null, error: "Request not found in capture buffer" };
-    const textLength = typeof known.body === "string" ? known.body.length : 0;
+    const merged = mergeNetworkRequest(capture.requests, known);
+    const textLength = typeof merged.body === "string" ? merged.body.length : 0;
     return {
       requestId,
-      id: known.id,
-      webRequestId: known.webRequestId || null,
-      cdpRequestId: known.cdpRequestId || null,
-      url: known.url || null,
-      method: known.method || null,
-      status: known.status || null,
-      statusCode: known.statusCode || null,
-      statusText: known.statusText || null,
-      requestHeaders: known.requestHeaders || null,
-      requestBody: known.requestBody || null,
-      responseHeaders: known.responseHeaders || [],
-      mimeType: known.mimeType || null,
-      body: known.body || null,
-      json: known.json || null,
-      base64Encoded: Boolean(known.base64Encoded),
+      id: merged.id,
+      ids: {
+        id: merged.id,
+        webRequestId: merged.webRequestId || null,
+        cdpRequestId: merged.cdpRequestId || null
+      },
+      webRequestId: merged.webRequestId || null,
+      cdpRequestId: merged.cdpRequestId || null,
+      mergeConfidence: merged.mergeConfidence,
+      mergedFrom: merged.mergedFrom,
+      url: merged.url || null,
+      method: merged.method || null,
+      tabId: merged.tabId || null,
+      status: merged.status || null,
+      statusCode: merged.statusCode || null,
+      statusText: merged.statusText || null,
+      requestHeaders: merged.requestHeaders || null,
+      requestBody: merged.requestBody || null,
+      responseHeaders: merged.responseHeaders || [],
+      mimeType: merged.mimeType || null,
+      body: merged.body || null,
+      json: merged.json || null,
+      base64Encoded: Boolean(merged.base64Encoded),
       bodyLength: textLength,
-      bodyError: known.bodyError || null,
+      bodyError: merged.bodyError || null,
       artifactRecommended: textLength > 16 * 1024,
       artifact: textLength > 16 * 1024 ? createArtifactHint("network", {
-        ext: known.base64Encoded ? "bin" : known.mimeType === "application/json" ? "json" : "txt",
+        ext: merged.base64Encoded ? "bin" : merged.mimeType === "application/json" ? "json" : "txt",
         fileName: `network-${requestId}`,
-        mimeType: known.base64Encoded ? "application/octet-stream" : known.mimeType || "text/plain",
-        sizeBytes: known.base64Encoded ? Math.floor(textLength * 0.75) : textLength,
-        encoding: known.base64Encoded ? "base64" : "utf8",
+        mimeType: merged.base64Encoded ? "application/octet-stream" : merged.mimeType || "text/plain",
+        sizeBytes: merged.base64Encoded ? Math.floor(textLength * 0.75) : textLength,
+        encoding: merged.base64Encoded ? "base64" : "utf8",
         session,
-        tabId: known.tabId || capture.tabId || null,
-        url: known.url || null
+        tabId: merged.tabId || capture.tabId || null,
+        url: merged.url || null
       }) : null
     };
+  }
+  function mergeNetworkRequest(requests, known) {
+    const exactIds = new Set([known.id, known.webRequestId, known.cdpRequestId].filter(Boolean));
+    let parts = requests.filter((r) => exactIds.has(r.id) || exactIds.has(r.webRequestId) || exactIds.has(r.cdpRequestId));
+    let mergeConfidence = parts.length > 1 ? "exact" : "single";
+    if (parts.length <= 1) {
+      const knownTs = capturedRequestTimestampMs(known);
+      const siblings = requests.filter((r) => {
+        if (r === known) return false;
+        if (!known.url || r.url !== known.url) return false;
+        if ((known.method || null) !== (r.method || null)) return false;
+        if (known.tabId !== void 0 && r.tabId !== void 0 && known.tabId !== r.tabId) return false;
+        const ts = capturedRequestTimestampMs(r);
+        return knownTs === null || ts === null || Math.abs(ts - knownTs) <= 2e3;
+      });
+      if (siblings.length === 1) {
+        parts = [known, siblings[0]];
+        mergeConfidence = "heuristic";
+      } else if (siblings.length > 1) {
+        mergeConfidence = "ambiguous";
+      }
+    }
+    const merged = { ...known };
+    for (const part of parts) {
+      for (const [key, value] of Object.entries(part)) {
+        if (value !== void 0 && value !== null && (merged[key] === void 0 || merged[key] === null || merged[key] === "")) merged[key] = value;
+      }
+      if (part.webRequestId) merged.webRequestId = part.webRequestId;
+      if (part.cdpRequestId) merged.cdpRequestId = part.cdpRequestId;
+      if (part.requestBody !== void 0 && part.requestBody !== null) merged.requestBody = part.requestBody;
+      if (typeof part.body === "string") {
+        merged.body = part.body;
+        merged.bodyLength = part.bodyLength;
+        merged.base64Encoded = part.base64Encoded;
+        merged.json = part.json;
+      }
+    }
+    merged.mergeConfidence = mergeConfidence;
+    merged.mergedFrom = parts.map((p) => p.id);
+    return merged;
   }
   var networkCaptures, debuggerListenerInstalled, networkPersistTimers;
   var init_network_cdp = __esm({
@@ -794,10 +886,19 @@
   });
 
   // src/extension/service-worker/page-runtime/snapshot.ts
-  function getAccessibilitySnapshot() {
-    function buildA11yTree(node, depth = 0, maxDepth = 20) {
+  function getAccessibilitySnapshot(options = {}) {
+    const maxDepthOption = Number.isFinite(options?.maxDepth) ? Math.max(0, Math.min(Number(options.maxDepth), 50)) : 20;
+    const roleFilter = Array.isArray(options?.roles) ? new Set(options.roles.map((r) => String(r).toLowerCase())) : null;
+    const tagFilter = Array.isArray(options?.tags) ? new Set(options.tags.map((t) => String(t).toLowerCase())) : null;
+    const hasVisibleText = options?.hasVisibleText === true;
+    const textIncludes = options?.textIncludes ? String(options.textIncludes) : "";
+    const viewportOnly = options?.viewportOnly === true;
+    const maxElements = Number.isFinite(options?.maxElements) ? Math.max(0, Number(options.maxElements)) : Infinity;
+    let totalBeforeFilter = 0;
+    let truncated = false;
+    function buildA11yTree(node, depth = 0, maxDepth = maxDepthOption) {
       if (depth > maxDepth) return null;
-      const elements = [];
+      const elements2 = [];
       const walker = document.createTreeWalker(
         node,
         NodeFilter.SHOW_ELEMENT,
@@ -870,7 +971,8 @@
           const cls = el.className.trim().split(/\s+/).slice(0, 2).map((c) => CSS.escape(c)).join(".");
           if (cls) cssSelector = `${tag}.${cls}`;
         }
-        result.push({
+        totalBeforeFilter += 1;
+        const elementRecord = {
           id,
           tag,
           role: aria.role,
@@ -894,7 +996,14 @@
             checked: el.checked || null,
             placeholder: el.getAttribute("placeholder") || null
           }
-        });
+        };
+        const text = elementRecord.visibleText || elementRecord.name || "";
+        const inViewport = rect.bottom >= 0 && rect.right >= 0 && rect.top <= window.innerHeight && rect.left <= window.innerWidth;
+        const include = (!roleFilter || roleFilter.has(String(elementRecord.role || "").toLowerCase())) && (!tagFilter || tagFilter.has(tag)) && (!hasVisibleText || Boolean(text)) && (!textIncludes || String(text).includes(textIncludes)) && (!viewportOnly || inViewport);
+        if (include) {
+          if (result.length < maxElements) result.push(elementRecord);
+          else truncated = true;
+        }
       }
       return result;
     }
@@ -933,10 +1042,23 @@
       if (text && text.length < 500) return text;
       return el.innerText?.trim()?.substring(0, 200) || "";
     }
+    const elements = buildA11yTree(document.body) || [];
     return {
-      elements: buildA11yTree(document.body),
+      elements,
       url: window.location.href,
-      title: document.title
+      title: document.title,
+      totalBeforeFilter,
+      returned: elements.length,
+      truncated,
+      filters: {
+        maxDepth: maxDepthOption,
+        roles: options?.roles || null,
+        tags: options?.tags || null,
+        hasVisibleText,
+        textIncludes: textIncludes || null,
+        viewportOnly,
+        maxElements: Number.isFinite(maxElements) ? maxElements : null
+      }
     };
   }
   var init_snapshot = __esm({
@@ -1038,6 +1160,23 @@
       if (/^h[1-6]$/.test(tag)) return "heading";
       return null;
     }
+    function activeElementInfo() {
+      const el = document.activeElement;
+      if (!el || el === document.body || el === document.documentElement) return null;
+      const rect = el.getBoundingClientRect();
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      const sensitive = type === "password" || /(?:token|secret|password|passwd|api[_-]?key)/i.test(el.getAttribute("name") || el.getAttribute("aria-label") || "");
+      const value = sensitive ? "[redacted]" : (el.value || el.textContent || "").slice(0, 200);
+      return {
+        element: ensureAgentId(el),
+        tag: el.tagName.toLowerCase(),
+        role: roleFor(el),
+        selector: cssSelector(el),
+        text: redactText(el.getAttribute("aria-label") || el.getAttribute("placeholder") || value),
+        valueLength: typeof el.value === "string" ? el.value.length : null,
+        rect: rectToObject(rect)
+      };
+    }
     function addRun(text, rect, el) {
       if (textRuns.length >= maxTextRuns) {
         truncated = true;
@@ -1120,7 +1259,8 @@
         maxTextRuns,
         textRunCount: textRuns.length,
         visibleTextChars
-      }
+      },
+      activeElement: activeElementInfo()
     };
   }
   var init_observation = __esm({
@@ -1867,7 +2007,7 @@
     if (newTab) {
       tab = await chrome.tabs.create({ url: "about:blank", active: true });
       await setActiveTab(session, tab.id);
-      await ensureNetworkCapture(session, { tabId: tab.id, auto: true });
+      await ensureNetworkCapture(session, { tabId: tab.id, auto: true, scope: "session" });
       tab = await updateTabAndWaitForLoad(tab.id, { url, active: true }, {
         expectedUrl: url,
         timeoutMs: args?.timeoutMs
@@ -1876,7 +2016,7 @@
       const tabId = getActiveTabId(session);
       if (tabId) {
         await setActiveTab(session, tabId);
-        await ensureNetworkCapture(session, { tabId, auto: true });
+        await ensureNetworkCapture(session, { tabId, auto: true, scope: "session" });
         tab = await updateTabAndWaitForLoad(tabId, { url, active: true }, {
           expectedUrl: url,
           timeoutMs: args?.timeoutMs
@@ -1884,7 +2024,7 @@
       } else {
         tab = await chrome.tabs.create({ url: "about:blank", active: true });
         await setActiveTab(session, tab.id);
-        await ensureNetworkCapture(session, { tabId: tab.id, auto: true });
+        await ensureNetworkCapture(session, { tabId: tab.id, auto: true, scope: "session" });
         tab = await updateTabAndWaitForLoad(tab.id, { url, active: true }, {
           expectedUrl: url,
           timeoutMs: args?.timeoutMs
@@ -1917,6 +2057,7 @@
     const results = await chrome.scripting.executeScript({
       target: { tabId },
       func: getAccessibilitySnapshot,
+      args: [args || {}],
       world: "MAIN"
     });
     return results[0]?.result || { elements: [], url: "" };
@@ -1927,9 +2068,13 @@
     const tabId = argTabId || getActiveTabId(session);
     if (!tabId) throw new Error("No active tab in session");
     const strategy = args?.strategy || "auto";
+    const shouldObserveNewTab = args?.observeNewTab === true || args?.expectNewTab === true;
+    const beforeTabs = shouldObserveNewTab ? await chrome.tabs.query({}) : [];
+    const beforeIds = new Set(beforeTabs.map((tab) => tab.id).filter((id) => typeof id === "number"));
     if (strategy === "auto" || strategy === "cdp_mouse") {
       const cdpResult = await performCdpMouseClick(tabId, selector, args || {});
-      if (!cdpResult.error || strategy === "cdp_mouse") return cdpResult;
+      if (!cdpResult.error) return observeNewTabResult(cdpResult);
+      if (strategy === "cdp_mouse") return cdpResult;
       args = {
         ...args,
         strategy: "dom_pointer",
@@ -1955,7 +2100,21 @@
     const result = results[0]?.result;
     if (result?.error && result?.recoverable) return result;
     if (result?.error) throw new Error(result.error);
-    return result;
+    return observeNewTabResult(result);
+    async function observeNewTabResult(result2) {
+      if (!shouldObserveNewTab) return result2;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const afterTabs = await chrome.tabs.query({});
+      const candidates = afterTabs.filter((tab) => typeof tab.id === "number" && !beforeIds.has(tab.id)).map((tab) => ({ id: tab.id, title: tab.title, url: tab.url, active: tab.active, openerTabId: tab.openerTabId, windowId: tab.windowId }));
+      const openerMatch = candidates.find((tab) => tab.openerTabId === tabId) || candidates[0] || null;
+      const warnings = [...result2?.warnings || []];
+      if (args?.expectNewTab === true && !openerMatch) warnings.push("expectNewTab was requested but no new tab was observed after the click.");
+      if (openerMatch?.id) {
+        await setActiveTab(session, openerMatch.id);
+        await ensureNetworkCapture(session, { tabId: openerMatch.id, auto: true, scope: "session" });
+      }
+      return { ...result2, newTab: openerMatch, observedNewTabs: candidates, warnings };
+    }
   }
   async function handleFill(args = {}, session) {
     const { selector, value } = args || {};
@@ -2066,6 +2225,12 @@
     }
     return { session, tabs: candidates, tab: candidates[0] || null };
   }
+  async function handleAttachTab(args = {}, session) {
+    const result = await handleFindTab({ ...args, attach: true }, session);
+    if (!result.tab) throw new Error("No matching tab found to attach");
+    await ensureNetworkCapture(session, { tabId: result.tab.id, auto: true, extend: true, scope: "session" });
+    return { session, attached: result.tab.id, tab: result.tab, tabs: result.tabs };
+  }
   async function handleEvaluate(args = {}, session) {
     const { code: code2 } = args || {};
     if (!code2) throw new Error("code is required for evaluate");
@@ -2078,6 +2243,43 @@
       world: "MAIN"
     });
     return results[0]?.result;
+  }
+  async function handleGetText(args = {}, session) {
+    const tabId = args?.tabId || getActiveTabId(session);
+    if (!tabId) throw new Error("No active tab in session");
+    const scope = args?.scope === "document" ? "document" : "viewport";
+    const maxChars = Number.isFinite(args?.maxChars) ? Math.max(0, Math.min(Number(args.maxChars), 2e5)) : 12e3;
+    if (scope === "viewport") {
+      const observed = await handleObserveCapture({
+        tabId,
+        maxTextChars: maxChars,
+        maxTextRuns: args?.includeRuns === true ? 1e3 : 300
+      }, session);
+      return {
+        text: observed.visibleText || "",
+        truncated: Boolean(observed.truncated),
+        caps: observed.caps || { maxTextChars: maxChars },
+        url: observed.url || null,
+        title: observed.title || "",
+        runs: args?.includeRuns ? observed.textRuns || [] : void 0
+      };
+    }
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (limit) => {
+        const raw = (document.body?.innerText || document.documentElement?.innerText || "").replace(/\s+\n/g, "\n").trim();
+        return {
+          text: raw.slice(0, limit),
+          truncated: raw.length > limit,
+          caps: { maxChars: limit, textChars: Math.min(raw.length, limit), totalTextChars: raw.length },
+          url: window.location.href,
+          title: document.title
+        };
+      },
+      args: [maxChars],
+      world: "MAIN"
+    });
+    return results[0]?.result || { text: "", truncated: false, caps: { maxChars }, url: null, title: "" };
   }
   async function handleScreenshot(args = {}, session) {
     const { format = "png", quality, fullPage = false, file_name, fileName } = args || {};
@@ -2314,6 +2516,7 @@
     await chrome.tabs.remove(tabId);
     const tabs = getSessionTabs(session);
     tabs.delete(tabId);
+    removeNetworkTab(tabId);
     return { closed: tabId, session };
   }
   async function handleCloseSession(session) {
@@ -2396,11 +2599,17 @@
         case "find_tab":
           result = await handleFindTab(args, session);
           break;
+        case "attach_tab":
+          result = await handleAttachTab(args, session);
+          break;
         case "evaluate":
           result = await handleEvaluate(args, session);
           break;
         case "screenshot":
           result = await handleScreenshot(args, session);
+          break;
+        case "get_text":
+          result = await handleGetText(args, session);
           break;
         case "observe_capture":
           result = await handleObserveCapture(args, session);
@@ -2631,6 +2840,7 @@
     "src/extension/service-worker/index.ts"() {
       init_runtime_metadata();
       init_sessions();
+      init_network_cdp();
       init_transport();
       chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (msg.type === "getStatus") {
@@ -2649,6 +2859,10 @@
           sendResponse({ ok: true });
         }
         return true;
+      });
+      chrome.tabs.onRemoved.addListener((tabId) => {
+        removeTrackedTab(tabId);
+        removeNetworkTab(tabId);
       });
       chrome.storage.onChanged.addListener((changes) => {
         if (changes.daemonUrl) {

@@ -138,3 +138,57 @@ function observation(texts) {
     caps: { maxTextChars: 12000, maxTextRuns: 300, textRunCount: textRuns.length, visibleTextChars: texts.join('\n').length }
   };
 }
+
+test('action observation warning considers lightweight non-structural deltas', async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-action-observe-light-'));
+  const daemon = spawn(process.execPath, [daemonScript], { cwd: path.join(root, 'skills', 'browser-control', 'scripts'), stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, BROWSER_CONTROL_HOME: home, BROWSER_CONTROL_PORT: String(port + 10), BROWSER_CONTROL_ARTIFACT_DIR: path.join(home, 'artifacts') } });
+  t.after(async () => {
+    daemon.kill('SIGTERM');
+    await new Promise(resolve => daemon.once('exit', resolve));
+  });
+  async function localRequest(method, route, body) {
+    return new Promise((resolve, reject) => {
+      const payload = body ? JSON.stringify(body) : null;
+      const req = http.request({ hostname: '127.0.0.1', port: port + 10, path: route, method, headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {} }, res => {
+        let data = '';
+        res.on('data', chunk => { data += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode, json: data ? JSON.parse(data) : null }));
+      });
+      req.on('error', reject);
+      if (payload) req.write(payload);
+      req.end();
+    });
+  }
+  for (let i = 0; i < 40; i++) {
+    try { if ((await localRequest('GET', '/health')).json?.running) break; } catch {}
+    await new Promise(r => setTimeout(r, 100));
+  }
+  const ws = new WebSocket(`ws://127.0.0.1:${port + 10}/ws`);
+  t.after(() => ws.close());
+  await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+  let captureCount = 0;
+  ws.on('message', raw => {
+    const msg = JSON.parse(raw.toString());
+    if (msg.type !== 'command') return;
+    if (msg.action === 'observe_capture') {
+      captureCount += 1;
+      const state = observation(['Stable']);
+      state.caps.visibleTextChars = captureCount === 1 ? 6 : 12;
+      ws.send(JSON.stringify({ type: 'response', requestId: msg.requestId, data: state }));
+      return;
+    }
+    if (msg.action === 'click') {
+      ws.send(JSON.stringify({ type: 'response', requestId: msg.requestId, data: { clicked: true, tabId: 301 } }));
+      return;
+    }
+    ws.send(JSON.stringify({ type: 'response', requestId: msg.requestId, data: { session: msg.session, tabId: 301 } }));
+  });
+  const changed = await localRequest('POST', '/command', {
+    command: 'click',
+    args: { selector: '@e1', expectChange: true, observe: { includeNetwork: false, waitMs: 0 } },
+    session: 'lightweight-delta'
+  });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(changed.json.data.actionObservation.warnings, []);
+  assert.equal(changed.json.data.actionObservation.textDiff.visibleTextCharsDelta, 6);
+});

@@ -25,7 +25,7 @@ Options:
   -f FORMAT    Image format: png or jpeg (default: png)
   -q QUALITY   JPEG quality 0-100 (jpeg only)
   -d URL       Daemon URL (default: http://127.0.0.1:10087)
-  -p           Full page screenshot
+  -p           Request full-page screenshot (current extension backend returns viewport capture with a note)
   -h           Show this help
 
 Output:

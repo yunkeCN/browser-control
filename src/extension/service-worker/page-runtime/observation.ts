@@ -97,6 +97,24 @@ export function captureViewportTextObservation(options: any = {}) {
     return null;
   }
 
+  function activeElementInfo(): any {
+    const el = document.activeElement as (Element & HTMLInputElement & HTMLTextAreaElement) | null;
+    if (!el || el === document.body || el === document.documentElement) return null;
+    const rect = el.getBoundingClientRect();
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    const sensitive = type === 'password' || /(?:token|secret|password|passwd|api[_-]?key)/i.test(el.getAttribute('name') || el.getAttribute('aria-label') || '');
+    const value = sensitive ? '[redacted]' : ((el as HTMLInputElement | HTMLTextAreaElement).value || el.textContent || '').slice(0, 200);
+    return {
+      element: ensureAgentId(el),
+      tag: el.tagName.toLowerCase(),
+      role: roleFor(el),
+      selector: cssSelector(el),
+      text: redactText(el.getAttribute('aria-label') || el.getAttribute('placeholder') || value),
+      valueLength: typeof (el as HTMLInputElement | HTMLTextAreaElement).value === 'string' ? (el as HTMLInputElement | HTMLTextAreaElement).value.length : null,
+      rect: rectToObject(rect)
+    };
+  }
+
   function addRun(text: unknown, rect: DOMRect, el: Element | null): void {
     if (textRuns.length >= maxTextRuns) {
       truncated = true;
@@ -183,6 +201,7 @@ export function captureViewportTextObservation(options: any = {}) {
       maxTextRuns,
       textRunCount: textRuns.length,
       visibleTextChars
-    }
+    },
+    activeElement: activeElementInfo()
   };
 }

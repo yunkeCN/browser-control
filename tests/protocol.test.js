@@ -64,7 +64,7 @@ test('protocol keeps action strategy diagnostics args backward compatible', () =
 
 test('protocol docs and TypeScript contracts expose action observe options and navigate result shape', () => {
   const root = path.resolve(__dirname, '..');
-  const contracts = fs.readFileSync(path.join(root, 'contracts.ts'), 'utf8');
+  const contracts = fs.readFileSync(path.join(path.resolve(__dirname, '..'), 'contracts.ts'), 'utf8');
   const api = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'references', 'api.md'), 'utf8');
 
   for (const option of ['strategy', 'force', 'button', 'clickCount', 'modifiers', 'expectChange', 'observe']) {
@@ -142,6 +142,46 @@ test('network aliases map to extension network command shape', () => {
   assert.deepEqual(mapNetworkCommand('network_stop', {}), { command: 'network', args: { cmd: 'stop' } });
 });
 
+test('network filter validation rejects non-string filters before extension dispatch', () => {
+  for (const command of ['network', 'network_start', 'network_list']) {
+    const args = command === 'network' ? { cmd: 'list', filter: {} } : { filter: {} };
+    assert.throws(
+      () => validateRequest(normalizeRequest({ command, args })),
+      err => err instanceof ProtocolError &&
+        err.code === 'VALIDATION_ERROR' &&
+        err.details?.field === 'filter' &&
+        err.details?.expectedType === 'string' &&
+        err.details?.actualType === 'object' &&
+        /URL substring/.test(err.details?.hint || '')
+    );
+  }
+
+  assert.equal(validateRequest(normalizeRequest({ command: 'network_list', args: { filter: '/api/' } })).args.filter, '/api/');
+  assert.equal(validateRequest(normalizeRequest({ command: 'network_list', args: { filter: '' } })).args.filter, '');
+  assert.equal(validateRequest(normalizeRequest({ command: 'network_list', args: { filter: null } })).args.filter, null);
+});
+
+test('public docs and contracts stay aligned with current command argument surface', () => {
+  const root = path.resolve(__dirname, '..');
+  const contracts = fs.readFileSync(path.join(root, 'contracts.ts'), 'utf8');
+  const api = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'references', 'api.md'), 'utf8');
+  const recipes = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'references', 'recipes.md'), 'utf8');
+  const screenshotHelper = fs.readFileSync(path.join(root, 'skills', 'browser-control', 'scripts', 'screenshot.sh'), 'utf8');
+
+  assert.match(api, /--args-file <path>/);
+  assert.match(api, /--code-file <path>/);
+  assert.match(api, /codeBase64/);
+  assert.match(api, /download`: args `url` required/);
+  assert.match(contracts, /download:\s*\{\s*url:\s*string;[^}]*saveAs\?:\s*boolean/s);
+  assert.match(api, /fullPage:true.*forward compatibility/s);
+  assert.match(screenshotHelper, /current extension backend returns viewport capture/);
+  assert.match(api, /network_list`: list captured requests; optional args `filter`, `sinceTimestampMs`, and `limit`/);
+  assert.match(contracts, /network_list:\s*\{[^}]*sinceTimestampMs\?:\s*number;[^}]*limit\?:\s*number/s);
+  assert.match(recipes, /snapshot --session read-page --args '\{"hasVisibleText":true,"viewportOnly":true,"maxElements":120\}'/);
+  assert.doesNotMatch(api, /navigate[\s\S]{0,250}optional `tabId`/);
+  assert.doesNotMatch(contracts, /navigate:\s*\{[^}]*tabId/s);
+});
+
 test('artifact store persists raw outputs and returns metadata without base64 payload', () => {
   const store = new ArtifactStore(fs.mkdtempSync(path.join(os.tmpdir(), 'ab-artifacts-')));
   const encoded = Buffer.from('pdf-body').toString('base64');
@@ -150,4 +190,32 @@ test('artifact store persists raw outputs and returns metadata without base64 pa
   assert.equal(artifacts[0].mimeType, 'application/pdf');
   assert.ok(fs.existsSync(artifacts[0].path));
   assert.equal(data.data, undefined);
+});
+
+test('protocol exposes usability optimization commands without codeBase64', () => {
+  for (const command of ['get_text', 'attach_tab']) {
+    assert.ok(COMMANDS[command], `${command} should be protocol-visible`);
+  }
+  assert.equal(COMMANDS.evaluate.required.includes('code'), true);
+  assert.doesNotMatch(JSON.stringify(COMMANDS), /codeBase64/);
+  assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(__dirname, '..'), 'contracts.ts'), 'utf8'), /codeBase64/);
+});
+
+test('validation details include optional fields, examples, and common recovery hints', () => {
+  assert.throws(
+    () => validateRequest(normalizeRequest({ command: 'network_detail', args: { index: 0 } })),
+    err => err instanceof ProtocolError &&
+      err.details?.field === 'requestId' &&
+      Array.isArray(err.details?.optional) &&
+      err.details?.example?.requestId &&
+      /requestId/.test((err.details?.hints || []).join(' '))
+  );
+  assert.throws(
+    () => validateRequest(normalizeRequest({ command: 'observe_diff', args: {} })),
+    err => err instanceof ProtocolError && /observe_start/.test((err.details?.hints || []).join(' '))
+  );
+  assert.throws(
+    () => validateRequest(normalizeRequest({ command: 'click', args: { text: 'Save' } })),
+    err => err instanceof ProtocolError && /snapshot/.test((err.details?.hints || []).join(' '))
+  );
 });
