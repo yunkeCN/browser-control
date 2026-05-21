@@ -9,8 +9,6 @@ const root = path.resolve(__dirname, '..');
 const srcRoot = path.join(root, 'src', 'extension');
 const skillRoot = path.join(root, 'skills', 'browser-control');
 const skillOutRoot = path.join(skillRoot, 'extension');
-const legacyOutRoot = path.join(root, 'extension');
-const outRoots = [skillOutRoot, legacyOutRoot];
 const wsSourceRoot = path.join(root, 'node_modules', 'ws');
 const wsVendorRoot = path.join(skillRoot, 'scripts', 'vendor', 'ws');
 
@@ -136,10 +134,7 @@ function syncVendoredWs() {
   }
 }
 
-for (const outRoot of outRoots) {
-  buildExtensionTo(outRoot);
-}
+buildExtensionTo(skillOutRoot);
 syncVendoredWs();
 
-const outLabels = outRoots.map(outRoot => path.relative(root, outRoot));
-console.log(`extension build ok: bundled ${scriptOutputs.length} entries and wrote ${declaredOutputs.size} declared outputs to ${outLabels.join(' and ')}; vendored ws into ${path.relative(root, wsVendorRoot)}/`);
+console.log(`extension build ok: bundled ${scriptOutputs.length} entries and wrote ${declaredOutputs.size} declared outputs to ${path.relative(root, skillOutRoot)}; vendored ws into ${path.relative(root, wsVendorRoot)}/`);

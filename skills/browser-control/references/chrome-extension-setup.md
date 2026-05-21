@@ -18,7 +18,7 @@ The skill is self-contained: the Chrome Load unpacked directory is bundled at `<
 
 ## Repository development load
 
-When working from the source repository, run `npm run build` to regenerate `skills/browser-control/extension` from `src/extension`. The build also refreshes the legacy root `extension` mirror for compatibility.
+When working from the source repository, run `npm run build` to regenerate `skills/browser-control/extension` from `src/extension`.
 
 ## Reload matrix
 

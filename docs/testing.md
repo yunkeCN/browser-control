@@ -12,7 +12,7 @@ npm run e2e:fixture
 
 自动化测试覆盖协议校验、产物输出行为、daemon 健康检查、单例 daemon 启动、安装器行为、校验失败和后端不可用映射。
 
-`npm run build` 会从 `src/extension/` 生成可加载的 `skills/browser-control/extension/` 目录，并刷新根目录 `extension/` 兼容镜像；`npm run e2e:fixture` 会启动一个模拟的扩展 WebSocket 客户端，在不依赖 Chrome 的情况下验证 daemon command envelope、产物剥离和扩展传输路径。
+`npm run build` 会从 `src/extension/` 生成可加载的 `skills/browser-control/extension/` 目录；`npm run e2e:fixture` 会启动一个模拟的扩展 WebSocket 客户端，在不依赖 Chrome 的情况下验证 daemon command envelope、产物剥离和扩展传输路径。
 
 Live E2E 需要 Chrome 和扩展：
 

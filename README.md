@@ -5,10 +5,9 @@ Browser Control 是面向 AI Agent 的本地 Chrome 自动化桥接工具。源�
 ```text
 browser-control/
 ├── src/extension/             # Chrome MV3 扩展 TypeScript 源码
-├── skills/browser-control/    # 自包含 Agent Skill 包、daemon、扩展产物和运行时依赖
-│   ├── extension/             # 构建生成的 Load unpacked 扩展目录
-│   └── scripts/vendor/ws/     # 自带 WebSocket 运行时依赖
-└── extension/                 # 兼容旧文档/测试的扩展产物镜像
+└── skills/browser-control/    # 自包含 Agent Skill 包、daemon、扩展产物和运行时依赖
+    ├── extension/             # 构建生成的 Load unpacked 扩展目录
+    └── scripts/vendor/ws/     # 自带 WebSocket 运行时依赖
 ```
 
 运行链路：
@@ -31,7 +30,7 @@ node skills/browser-control/scripts/browser-control.js start --json
 node skills/browser-control/scripts/browser-control.js doctor --json
 ```
 
-扩展源码位于 `src/extension/`；运行 `npm run build` 后会生成自包含目录 `skills/browser-control/extension/`，同时刷新兼容镜像 `extension/`。打开 `chrome://extensions` 并启用开发者模式后，优先选择 `skills/browser-control/extension/`。
+扩展源码位于 `src/extension/`；运行 `npm run build` 后只生成自包含目录 `skills/browser-control/extension/`。打开 `chrome://extensions` 并启用开发者模式后选择该目录。
 
 默认值：
 

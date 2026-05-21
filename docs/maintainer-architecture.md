@@ -1,10 +1,9 @@
 # 维护者架构说明
 
-Browser Control 有三个面向产品的核心目录：
+Browser Control 有两个面向产品的核心目录：
 
 - `src/extension/`：Chrome Manifest V3 扩展 TypeScript 源码。
 - `skills/browser-control/`：自包含 Agent skill 包。负责 `SKILL.md`、参考文档、daemon/运行时脚本、生命周期 CLI、诊断、产物辅助工具、session 工具、`extension/` Load unpacked 产物和 `scripts/vendor/ws/` 运行时依赖。
-- `extension/`：根目录兼容镜像，由构建脚本从 `skills/browser-control/extension/` 同步生成。
 
 仓库根级文件用于支持打包、测试、TypeScript 契约和安装：
 

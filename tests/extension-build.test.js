@@ -9,7 +9,6 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const generatedExtensionRoot = 'skills/browser-control/extension';
-const legacyExtensionRoot = 'extension';
 
 function extensionPath(file) {
   return path.posix.join(generatedExtensionRoot, file);
@@ -40,25 +39,6 @@ test('extension build emits declared Chrome-loadable output from src/extension',
     extensionPath('icons/icon128.png')
   ]) {
     assert.equal(fs.existsSync(path.join(root, relativePath)), true, `${relativePath} should exist`);
-  }
-
-  for (const relativePath of [
-    'manifest.json',
-    'service-worker.js',
-    'content.js',
-    'popup.html',
-    'popup.js',
-    'options.html',
-    'options.js',
-    'icons/icon16.png',
-    'icons/icon48.png',
-    'icons/icon128.png'
-  ]) {
-    assert.equal(
-      fs.readFileSync(path.join(root, legacyExtensionRoot, relativePath)).equals(fs.readFileSync(path.join(root, generatedExtensionRoot, relativePath))),
-      true,
-      `${relativePath} should match the legacy extension mirror`
-    );
   }
 });
 

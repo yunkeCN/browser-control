@@ -23,7 +23,6 @@ const PORT = Number(process.env.BROWSER_CONTROL_PORT || 10087);
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const SKILL_EXTENSION_DIR = path.join(SKILL_ROOT, 'extension');
-const LEGACY_EXTENSION_DIR = path.join(REPO_ROOT, 'extension');
 const SOURCE_EXTENSION_DIR = resolveExtensionDir();
 const CHROME_EXTENSION_ID = process.env.CODEX_CHROME_EXTENSION_ID || 'jfmjfhklogoienhpfnppmbcbjfjnkonk';
 const CHROME_USER_DATA = process.env.CODEX_CHROME_USER_DATA_DIR || path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome');
@@ -36,8 +35,7 @@ function hasExtensionManifest(dir) {
 }
 function resolveExtensionDir() {
   if (process.env.BROWSER_CONTROL_EXTENSION_DIR) return path.resolve(process.env.BROWSER_CONTROL_EXTENSION_DIR);
-  if (hasExtensionManifest(SKILL_EXTENSION_DIR)) return SKILL_EXTENSION_DIR;
-  return LEGACY_EXTENSION_DIR;
+  return SKILL_EXTENSION_DIR;
 }
 
 function readPid() {
@@ -130,7 +128,7 @@ function findChromeProfile(userData = CHROME_USER_DATA) {
 
 function loadedFromKind(loadedPath) {
   const loaded = realPathMaybe(loadedPath);
-  const sources = [SOURCE_EXTENSION_DIR, SKILL_EXTENSION_DIR, LEGACY_EXTENSION_DIR].map(realPathMaybe).filter(Boolean);
+  const sources = [SOURCE_EXTENSION_DIR, SKILL_EXTENSION_DIR].map(realPathMaybe).filter(Boolean);
   if (!loaded) return 'unknown';
   if (sources.some(source => loaded === source || loaded.startsWith(`${source}${path.sep}`))) return 'source';
   return 'other';

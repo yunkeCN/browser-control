@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 const watchedRoots = [
-  'extension',
   'skills/browser-control/extension',
   'skills/browser-control/scripts/vendor/ws'
 ];

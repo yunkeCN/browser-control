@@ -16,7 +16,6 @@ AI Agent → skills/browser-control/scripts/browser-control.js → localhost HTT
 |------|---------|
 | `src/extension/` | Editable Chrome MV3 extension TypeScript source. |
 | `skills/browser-control/` | Self-contained Agent-facing skill package: `SKILL.md`, references, daemon/runtime scripts, vendored runtime dependency, generated Chrome extension, diagnostics, artifact helpers, session utilities. |
-| `extension/` | Compatibility mirror of generated Chrome extension output. |
 
 Repository support paths:
 
