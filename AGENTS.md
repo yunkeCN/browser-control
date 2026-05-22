@@ -1,4 +1,4 @@
-<!-- Updated: 2026-05-20 -->
+<!-- Updated: 2026-05-22 -->
 
 # browser-control
 
@@ -21,8 +21,8 @@ Repository support paths:
 
 | Path | Purpose |
 |------|---------|
-| `bin/browser-control-install-skill.js` | Installs `skills/browser-control` into Codex, Claude Code, or an explicit target. |
-| `tests/` | Unit, integration, fixture e2e, singleton daemon, and installer tests. |
+| `.github/workflows/release.yml` | Builds the extension on tag pushes and publishes Skill and extension zip release assets. |
+| `tests/` | Unit, integration, fixture e2e, singleton daemon, and package entrypoint tests. |
 | `docs/` | Maintainer/testing documentation only. Runtime/operator docs live in the skill references. |
 | `contracts.ts` | TypeScript protocol contract used by maintainers/tests. |
 

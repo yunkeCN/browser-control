@@ -26,7 +26,7 @@ Use the bundled CLI from the skill package:
 node skills/browser-control/scripts/browser-control.js <command> [options]
 ```
 
-When installed through the package or skill installer, the `browser-control` command may also be available on `PATH`.
+When installed as a package or symlinked into a local `PATH`, the `browser-control` command may also be available directly.
 
 Commands:
 

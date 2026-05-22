@@ -5,7 +5,7 @@
 
 ## Purpose
 
-Regression tests for the Browser Control two-module architecture. The suite covers protocol validation, artifact stripping, daemon HTTP behavior, singleton/idempotent startup, installer behavior, package entrypoints, and mocked extension WebSocket fixture e2e.
+Regression tests for the Browser Control two-module architecture. The suite covers protocol validation, artifact stripping, daemon HTTP behavior, singleton/idempotent startup, package entrypoints, and mocked extension WebSocket fixture e2e.
 
 ## Key files
 
@@ -16,7 +16,6 @@ Regression tests for the Browser Control two-module architecture. The suite cove
 | `daemon-http.test.js` | Daemon health and backend-unavailable behavior without a real extension. |
 | `daemon-singleton.test.js`, `singleton-start.test.js` | Idempotent singleton daemon startup. |
 | `fixture-e2e.test.js` | Mock extension WebSocket end-to-end command dispatch. |
-| `installer.test.js` | Skill installer copy/symlink/dry-run/force behavior. |
 | `package-scripts.test.js` | Root package scripts and bin entrypoints. |
 | `e2e-test.sh` | Live Chrome extension smoke test. |
 

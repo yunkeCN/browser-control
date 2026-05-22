@@ -1,6 +1,6 @@
-# 测试
+# Testing And Release Checks
 
-发布前需要执行的检查：
+Run these checks before publishing a new version or changing the bundled Skill:
 
 ```bash
 npm run build
@@ -10,31 +10,67 @@ npm test
 npm run e2e:fixture
 ```
 
-自动化测试覆盖协议校验、产物输出行为、daemon 健康检查、单例 daemon 启动、安装器行为、校验失败和后端不可用映射。
+These checks cover protocol validation, artifact extraction, daemon HTTP behavior, singleton daemon startup, package entrypoints, extension transport, recoverable error mapping, and generated extension drift.
 
-`npm run build` 会从 `src/extension/` 生成可加载的 `skills/browser-control/extension/` 目录；`npm run e2e:fixture` 会启动一个模拟的扩展 WebSocket 客户端，在不依赖 Chrome 的情况下验证 daemon command envelope、产物剥离和扩展传输路径。
+## Build Output
 
-Live E2E 需要 Chrome 和扩展：
+`npm run build` compiles the editable extension source from `src/extension/` into the committed loadable extension at `skills/browser-control/extension/`.
 
-```text
-先运行 npm run build，然后在 chrome://extensions 中从 <repo>/skills/browser-control/extension 加载生成的扩展，再运行 npm run e2e:live。
-```
+The generated extension output is part of the published Skill package. Keep it in sync with the TypeScript source before releasing.
 
-`doctor --json` 会尽量报告 Chrome 当前加载的 unpacked extension 路径。扩展源码改动位于 `src/extension/`；先运行 `npm run build` 生成 `skills/browser-control/extension/`，然后 service worker 或 manifest 改动需要 Reload 扩展，content script 改动后还要刷新目标页面。daemon/CLI 改动后运行 `browser-control restart`。
+## Fixture E2E
 
-| 改动类型 | 必需动作 |
+`npm run e2e:fixture` starts a simulated extension WebSocket client. It validates daemon command envelopes, artifact stripping, extension transport, and command/response behavior without requiring Chrome.
+
+Use this when changing:
+
+- daemon or CLI code under `skills/browser-control/scripts/`
+- command protocol shape
+- artifact persistence or response stripping
+- extension transport contracts
+
+## Live E2E
+
+Live E2E requires Chrome with the generated extension loaded.
+
+1. Run `npm run build`.
+2. Open `chrome://extensions`.
+3. Enable Developer mode.
+4. Load unpacked from `<repo>/skills/browser-control/extension`.
+5. Confirm readiness:
+
+   ```bash
+   node skills/browser-control/scripts/browser-control.js doctor --json
+   ```
+
+6. Run:
+
+   ```bash
+   npm run e2e:live
+   ```
+
+The live script starts a local fixture server and covers navigation, snapshot, fill, select, checkbox, keypress, wait, click, evaluate, screenshot artifacts, PDF artifacts when debugger permission is available, network list/detail, direct downloads, multi-tab session metadata, and session cleanup.
+
+If the extension is not loaded, `tests/e2e-test.sh` exits with code `2` and prints recovery steps. Treat that state as an environment blocker, not a product assertion failure.
+
+## Reload Matrix
+
+| Change | Required action |
 | --- | --- |
-| daemon/CLI (`skills/browser-control/scripts/`) | `browser-control restart`。 |
-| `src/extension` 中的 service worker / manifest 源码 | `npm run build`，然后 Reload unpacked extension。 |
-| `src/extension` 中的 content script 源码 | `npm run build`，然后 Reload unpacked extension，并刷新已有页面。 |
+| `skills/browser-control/scripts/` daemon or CLI code | Run `browser-control restart` or `node skills/browser-control/scripts/browser-control.js restart`. |
+| `src/extension` service worker or `manifest.json` source | Run `npm run build`, then reload the unpacked extension in `chrome://extensions`. |
+| `src/extension` content script source | Run `npm run build`, reload the unpacked extension, then refresh already-open target pages. |
+| Docs or tests only | No daemon restart or extension reload required. |
 
-live 脚本会启动本地 fixture server，并覆盖导航、snapshot、fill、select、checkbox、keypress、wait、click、evaluate、screenshot 产物输出、在 Chrome debugger 权限可用时的 PDF 产物输出、network list/detail、直接下载、多标签 session 元数据和 session 清理。
+`doctor --json` reports the expected extension path and, when Chrome profile data is readable, the currently loaded unpacked extension path.
 
-如果扩展未加载，`tests/e2e-test.sh` 会以 code 2 退出，并打印操作提示：
+## Publish Checklist
 
-1. 打开 `chrome://extensions`。
-2. 启用 Developer mode。
-3. 从 `doctor --json` 报告的 loaded path，或 `<repo>/skills/browser-control/extension` 执行 Load unpacked。
-4. 确认 `<daemon>/health` 返回 `extensionConnected=true`。
-
-这种状态应视为环境阻塞，而不是产品断言失败。
+- `npm run build` leaves no extension build drift.
+- `npm run typecheck`, `npm run lint`, and `npm test` pass.
+- `npm run e2e:fixture` passes.
+- Live E2E passes when changing extension behavior.
+- `npx skills add . --list` finds exactly one Skill: `browser-control`.
+- `skills/browser-control/SKILL.md` remains the only `SKILL.md` in the repository.
+- Tag-triggered releases use `.github/workflows/release.yml` and publish both `browser-control-skill-<tag>.zip` and `browser-control-extension-<tag>.zip`.
+- Public docs do not include private URLs, credentials, local absolute paths, or organization-specific CI instructions.

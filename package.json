@@ -5,8 +5,7 @@
   "description": "Local Chrome browser control bridge for AI agents.",
   "type": "commonjs",
   "bin": {
-    "browser-control": "./skills/browser-control/scripts/browser-control.js",
-    "browser-control-install-skill": "./bin/browser-control-install-skill.js"
+    "browser-control": "./skills/browser-control/scripts/browser-control.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tsconfig.extension.json --noEmit",

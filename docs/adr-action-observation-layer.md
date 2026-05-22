@@ -2,8 +2,6 @@
 
 - Status: Accepted for P1b design; implementation gated to the bounded MVP below
 - Date: 2026-05-20
-- Plan: `.omx/plans/browser-control-capability-roadmap-final.md`
-- Ultragoal story: `G002-p1a-observation-adr`
 
 ## Context
 
@@ -336,4 +334,4 @@ Negative/tradeoffs:
 
 ## Revisit triggers
 
-Reconsider inline `observe` on action commands only after P1b is validated on fixtures and at least one real authenticated business-app workflow. Reconsider semantic locator/form APIs only in P2 after observation proves it materially reduces automation friction.
+Reconsider inline `observe` on action commands only after P1b is validated on fixtures and representative real-world workflows. Reconsider semantic locator/form APIs only after observation proves it materially reduces automation friction.

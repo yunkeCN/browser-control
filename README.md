@@ -1,99 +1,153 @@
 # Browser Control
 
-Browser Control 是面向 AI Agent 的本地 Chrome 自动化桥接工具。源码按两个核心模块组织：
+Browser Control is a local Chrome automation bridge for AI agents. It gives an agent a controlled way to operate the user's real Chrome browser through a localhost daemon and a Chrome Manifest V3 extension.
 
 ```text
-browser-control/
-├── src/extension/             # Chrome MV3 扩展 TypeScript 源码
-└── skills/browser-control/    # 自包含 Agent Skill 包、daemon、扩展产物和运行时依赖
-    ├── extension/             # 构建生成的 Load unpacked 扩展目录
-    └── scripts/vendor/ws/     # 自带 WebSocket 运行时依赖
+AI Agent -> Browser Control skill scripts -> localhost HTTP daemon -> WebSocket -> Chrome extension -> Chrome DOM
 ```
 
-运行链路：
+The published Skill lives in `skills/browser-control/`. That directory is self-contained: it includes the agent-facing `SKILL.md`, command-line scripts, reference docs, a loadable Chrome extension build, and the vendored WebSocket runtime needed by the daemon.
 
-```text
-AI Agent -> Browser Control skill scripts -> localhost HTTP daemon -> WebSocket -> Chrome extension -> browser DOM
-```
+## What It Can Do
 
-Chrome 扩展让 Agent 可以操作用户真实、已登录的 Chrome。Skill 包包含面向 Agent 的 `SKILL.md`、参考文档、daemon CLI、诊断、产物辅助脚本和 session 工具。
+- Navigate, inspect, and operate real Chrome tabs.
+- Read DOM snapshots and visible page text.
+- Click, fill, press keys, select options, and toggle controls.
+- Capture screenshots, PDFs, downloads, and other local artifacts.
+- Inspect network requests from the active browser session.
+- Reuse logged-in Chrome sessions while keeping all traffic on localhost.
 
-## 开发快速开始
+## Install As A Skill
+
+After this repository is published on GitHub, install it with the skills CLI:
 
 ```bash
-npm install
-npm run build
-npm run typecheck
-npm test
-npm run lint
-node skills/browser-control/scripts/browser-control.js start --json
-node skills/browser-control/scripts/browser-control.js doctor --json
+npx skills add <owner>/<repo> --skill browser-control
 ```
 
-扩展源码位于 `src/extension/`；运行 `npm run build` 后只生成自包含目录 `skills/browser-control/extension/`。打开 `chrome://extensions` 并启用开发者模式后选择该目录。
-
-默认值：
-
-- Daemon URL：`http://127.0.0.1:10087`
-- Extension WebSocket：`ws://127.0.0.1:10087/ws`
-- 产物目录：`~/.browser-control/artifacts`
-
-可通过环境变量覆盖：`BROWSER_CONTROL_HOST`、`BROWSER_CONTROL_PORT`、`BROWSER_CONTROL_ARTIFACT_DIR`。
-
-## 为 Agent 客户端安装 Skill
-
-仓库提供安装 CLI，可将 `skills/browser-control` 复制或软链接到 Agent 客户端的 skill 目录：
+For local development, install from this checkout:
 
 ```bash
-node bin/browser-control-install-skill.js --client codex --dry-run --json
-node bin/browser-control-install-skill.js --client codex --mode copy --force
+npx skills add . --skill browser-control
 ```
 
-使用 `--target <dir>` 指定安装目录，使用 `--mode copy|symlink` 选择复制或软链接，使用 `--client all` 尝试已知客户端。安装器输出会包含安装后需要加载的自包含 Chrome 扩展路径，即 `<skill>/extension`。
+## Release Downloads
 
-## Browser Control CLI
+Tagged GitHub releases publish two archives:
 
-开发时可直接使用内置 CLI：
+- `browser-control-skill-<tag>.zip`: the complete `browser-control/` Skill directory, including `SKILL.md`, `scripts/`, `references/`, `extension/`, and vendored `ws`.
+- `browser-control-extension-<tag>.zip`: only the Chrome `extension/` directory, for users who just want to load the browser extension.
+
+## Chrome Extension Setup
+
+Browser Control needs the bundled extension loaded in Chrome.
+
+1. Start the daemon from the installed skill directory:
+
+   ```bash
+   node scripts/browser-control.js start --json
+   node scripts/browser-control.js doctor --json
+   ```
+
+2. Open `chrome://extensions`.
+3. Enable **Developer mode**.
+4. Click **Load unpacked**.
+5. Select the `extension/` directory inside the installed `browser-control` skill.
+6. Run `node scripts/browser-control.js doctor --json` again and confirm `extension_connected` is true.
+
+When working from this source repository, the loadable extension is generated at `skills/browser-control/extension/`.
+
+## Quick CLI Use
+
+Run commands from `skills/browser-control/` unless `browser-control` is already on `PATH`:
 
 ```bash
-node skills/browser-control/scripts/browser-control.js <command> [options]
+node scripts/browser-control.js status --json
+node scripts/browser-control.js doctor --json
+node scripts/browser-control.js command snapshot --session demo --args '{}'
+node scripts/browser-control.js command get_text --session demo --args '{"scope":"viewport","maxChars":4000}'
 ```
 
-通过 package bin 或 skill 安装后，`browser-control` 也可能已在 `PATH` 中可用。
+Default local endpoints:
 
-常用命令：
+- Daemon HTTP: `http://127.0.0.1:10087`
+- Extension WebSocket: `ws://127.0.0.1:10087/ws`
+- Artifact directory: `~/.browser-control/artifacts`
 
-- `start [--json]`：启动或复用单例 daemon。
-- `status [--json]`：查看 daemon 与扩展状态。
-- `doctor [--json]`：执行 daemon、Chrome、扩展诊断。
-- `diagnose daemon|chrome|extension [--json]`：只诊断某一层。
-- `logs [-n N] [-f]`：打印或跟随 daemon 日志。
-- `stop [--json]`：停止 daemon。
+Environment overrides:
 
-## 命令 API
+- `BROWSER_CONTROL_HOST`
+- `BROWSER_CONTROL_PORT`
+- `BROWSER_CONTROL_ARTIFACT_DIR`
+- `BROWSER_CONTROL_EXTENSION_DIR`
 
-向 `/command` POST 类型化 envelope：
+## Command API
+
+Commands are sent to `POST /command` as typed envelopes:
 
 ```json
 {
   "id": "req-1",
   "version": "2026-05-19",
-  "session": "backoffice",
+  "session": "demo",
   "command": "navigate",
   "args": { "url": "https://example.com" },
   "timeoutMs": 30000
 }
 ```
 
-支持的命令包括：`navigate`、`find_tab`、`snapshot`、`click`、`fill`、`press`、`select_option`、`set_checked`、`wait_for`、`evaluate`、`get_text`、`screenshot`、`save_as_pdf`、`network_start`、`network_list`、`network_detail`、`network_stop`、`upload`、`download`、`attach_tab`、`list_tabs`、`close_tab`、`close_session`。
+Supported browser commands include `navigate`, `find_tab`, `attach_tab`, `snapshot`, `get_text`, `click`, `fill`, `press`, `select_option`, `set_checked`, `wait_for`, `evaluate`, `screenshot`, `save_as_pdf`, `observe_start`, `observe_diff`, `network_start`, `network_list`, `network_detail`, `network_stop`, `upload`, `download`, `list_tabs`, `close_tab`, and `close_session`.
 
-完整 API 与 CLI 参考见 `skills/browser-control/references/api.md`。
+See `skills/browser-control/references/api.md` for the full CLI and API reference.
 
-## 验证
+## Safety Model
 
-- 扩展构建：`npm run build`
-- 静态类型：`npm run typecheck`
-- 单元/集成测试：`npm test`（会先构建扩展）
-- JS 语法检查：`npm run lint`
-- Fixture E2E：`npm run e2e:fixture`
-- Live 扩展冒烟：加载扩展后运行 `npm run e2e:live`
+Browser Control is intentionally localhost-only by default. The daemon listens on `127.0.0.1`, the extension connects to the local daemon WebSocket, and artifacts are written to the user's local machine.
+
+The Chrome extension requests broad permissions, including access to pages, downloads, screenshots, and debugger-backed browser operations. That is necessary for browser automation, but agents should still ask before risky actions such as submitting forms, changing account settings, uploading local files, handling credentials, or performing destructive operations. The Skill instructions define those confirmation boundaries in `skills/browser-control/SKILL.md`.
+
+Snapshot and observation commands redact likely sensitive field values such as password, token, cookie, session, and API-key-like fields.
+
+## Repository Layout
+
+```text
+browser-control/
+├── src/extension/             # Editable Chrome MV3 extension TypeScript source
+├── skills/browser-control/    # Self-contained published Skill package
+├── .github/workflows/         # Tag-triggered release packaging
+├── tests/                     # Unit, integration, and fixture e2e tests
+├── docs/                      # Maintainer docs and architectural notes
+├── contracts.ts               # Protocol contract for maintainers and tests
+└── package.json               # Development scripts and dependencies
+```
+
+Generated extension output is committed under `skills/browser-control/extension/` so users can load the extension after installing the Skill without running a build first.
+
+## Development
+
+```bash
+npm install
+npm run build
+npm run typecheck
+npm run lint
+npm test
+npm run e2e:fixture
+```
+
+Live browser smoke testing needs Chrome with the generated extension loaded:
+
+```bash
+npm run e2e:live
+```
+
+See `docs/testing.md` for the full validation workflow and reload matrix.
+
+## Documentation
+
+- Skill instructions: `skills/browser-control/SKILL.md`
+- API reference: `skills/browser-control/references/api.md`
+- Recipes: `skills/browser-control/references/recipes.md`
+- Troubleshooting: `skills/browser-control/references/troubleshooting.md`
+- Chrome extension setup: `skills/browser-control/references/chrome-extension-setup.md`
+- Maintainer architecture: `docs/maintainer-architecture.md`
+- Testing and release checks: `docs/testing.md`

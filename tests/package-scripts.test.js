@@ -15,7 +15,6 @@ test('root package exposes required verification scripts', () => {
   }
   assert.match(pkg.scripts.build, /build:extension/);
   assert.match(pkg.scripts['build:extension'], /scripts\/build-extension\.mjs/);
-  assert.equal(pkg.bin['browser-control-install-skill'], './bin/browser-control-install-skill.js');
   assert.equal(pkg.bin['browser-control'], './skills/browser-control/scripts/browser-control.js');
 });
 

@@ -92,4 +92,4 @@ Artifacts are written under `~/.browser-control/artifacts` unless `BROWSER_CONTR
 - Cross-origin iframes are not controlled from the main frame; navigate directly to the iframe URL when practical.
 - File uploads are constrained by Chrome extension and browser security rules.
 - Custom dropdowns are not native selects; interact with them through click sequences or evaluated page code.
-- Screenshots are viewport-only unless `fullPage` is requested.
+- Screenshots are viewport-only in the current extension backend. The `fullPage` argument is accepted for protocol compatibility and reports that full-page capture is not currently supported.
