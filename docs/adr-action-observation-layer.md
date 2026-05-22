@@ -1,6 +1,6 @@
 # ADR: Action Observation Layer
 
-- Status: Accepted for P1b design; implementation gated to the bounded MVP below
+- Status: Accepted; explicit lifecycle and action-coupled observation are implemented
 - Date: 2026-05-20
 
 ## Context
@@ -11,17 +11,17 @@ The Action Observation Layer adds a first-class, bounded way to answer that ques
 
 ## Decision
 
-Add an explicit observation lifecycle before any inline observe-on-action API:
+Add an explicit observation lifecycle as the foundation:
 
 1. `observe_start`: capture a scoped text/network baseline.
 2. User or agent performs ordinary browser actions (`click`, `fill`, `press`, `evaluate`, etc.).
 3. `observe_diff`: capture the current observation, compare it with the baseline, and return a compact delta.
 
-The first implementation (`P1b`) must be viewport-first, text-first, capped, and compatible with the existing result envelope. Inline arguments such as `click({ observe: ... })` remain deferred until this explicit lifecycle is validated.
+The observation layer must be viewport-first, text-first, capped, and compatible with the existing result envelope. Action commands may also request action-coupled observation through `expectChange` and `observe`, implemented by creating a baseline before the action and returning a compact diff after the action.
 
 ## API shape
 
-### Public commands proposed for P1b
+### Public commands
 
 #### `observe_start`
 
@@ -110,20 +110,21 @@ Response data:
 }
 ```
 
-### Explicitly deferred API
+### Action-coupled observation
 
-Inline observe-on-action arguments remain deferred:
+`click`, `fill`, and `press` support `expectChange` and `observe`:
 
 ```json
-{"command":"click","args":{"selector":"@e4","observe":{"mode":"viewport_text","diff":true}}}
+{"command":"click","args":{"selector":"@e4","expectChange":true,"observe":{"includeNetwork":true,"waitMs":150}}}
 ```
 
-Reasons for deferral:
+Semantics:
 
-- It multiplies every action command's contract surface.
-- It blurs whether the baseline is before the action, after the action, or both.
-- It complicates safety boundaries around final submit/send/publish actions.
-- The explicit lifecycle is easier to test, debug, and reason about first.
+- The daemon creates a pre-action baseline using the same bounded observation path as `observe_start`.
+- The action runs normally.
+- The daemon waits briefly, then computes an `observe_diff`-style delta.
+- The command result includes `actionObservation` with visible text, optional network changes, stale/navigation metadata, and warnings when `expectChange` was requested but no meaningful delta was observed.
+- The explicit `observe_start` / `observe_diff` lifecycle remains the preferred debugging and multi-step workflow primitive.
 
 ## Baseline storage
 
@@ -328,10 +329,10 @@ Positive:
 
 Negative/tradeoffs:
 
-- Two-step usage is less ergonomic than inline observe-on-action.
+- The explicit two-step lifecycle is more verbose than action-coupled observation.
 - Daemon memory now owns short-lived observation state and cleanup policy.
 - Since-marker network correlation is weaker than true causation, but more honest and implementable.
 
 ## Revisit triggers
 
-Reconsider inline `observe` on action commands only after P1b is validated on fixtures and representative real-world workflows. Reconsider semantic locator/form APIs only after observation proves it materially reduces automation friction.
+Reconsider broader semantic locator/form APIs only after observation proves it materially reduces automation friction across representative real-world workflows.

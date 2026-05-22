@@ -12,7 +12,7 @@ const apiPath = path.join(root, 'skills', 'browser-control', 'references', 'api.
 test('action observation ADR covers required P1a design decisions', () => {
   const adr = fs.readFileSync(adrPath, 'utf8');
   for (const required of [
-    'Status: Accepted for P1b design',
+    'Status: Accepted; explicit lifecycle and action-coupled observation are implemented',
     'observe_start',
     'observe_diff',
     'Baseline storage',

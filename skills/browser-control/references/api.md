@@ -358,8 +358,8 @@ Constraints:
 - `download`: args `url` required, optional `filename` and `saveAs`. The extension currently waits up to 30 seconds for Chrome download completion/interruption metadata.
 - `attach_tab`: explicitly associate an existing tab with the session; args optional `tabId`, `urlIncludes`, `titleIncludes`, `active`.
 - `list_tabs`: list tabs known to the session.
-- `close_tab`: close current or selected tab; optional `tabId`.
-- `close_session`: close all tabs in the session and remove session state.
+- `close_tab`: close the current tab, or pass optional `tabId` to close a specific session tab.
+- `close_session`: close all tabs in the session and remove session state; no arguments.
 
 ## Installed skill layout
 

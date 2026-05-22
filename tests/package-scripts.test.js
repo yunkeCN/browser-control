@@ -32,7 +32,9 @@ test('root package points public browser-control bin and tests at the skill layo
 });
 
 test('skill-local script package points at browser-control.js', () => {
+  const rootPkg = require(path.join(root, 'package.json'));
   const pkg = require(path.join(root, 'skills', 'browser-control', 'scripts', 'package.json'));
+  assert.equal(pkg.version, rootPkg.version);
   assert.equal(pkg.bin['browser-control'], './browser-control.js');
   assert.equal(pkg.scripts.cli, 'node browser-control.js');
   assert.equal(pkg.scripts.build, undefined);

@@ -223,3 +223,19 @@ test('validation details include optional fields, examples, and common recovery 
     err => err instanceof ProtocolError && /snapshot/.test((err.details?.hints || []).join(' '))
   );
 });
+
+test('protocol command metadata lists documented optional args for file, tab, and artifact commands', () => {
+  assert.deepEqual(COMMANDS.select_option.optional, ['tabId']);
+  assert.deepEqual(COMMANDS.set_checked.optional, ['tabId']);
+  assert.deepEqual(COMMANDS.upload.optional, ['tabId']);
+  assert.deepEqual(COMMANDS.close_tab.optional, ['tabId']);
+  for (const field of ['tabId', 'paper_format', 'landscape', 'scale', 'print_background', 'file_name']) {
+    assert.equal(COMMANDS.save_as_pdf.optional.includes(field), true, `${field} should be listed for save_as_pdf`);
+  }
+  for (const field of ['filename', 'saveAs']) {
+    assert.equal(COMMANDS.download.optional.includes(field), true, `${field} should be listed for download`);
+  }
+  for (const field of ['tabId', 'urlIncludes', 'titleIncludes', 'active']) {
+    assert.equal(COMMANDS.attach_tab.optional.includes(field), true, `${field} should be listed for attach_tab`);
+  }
+});

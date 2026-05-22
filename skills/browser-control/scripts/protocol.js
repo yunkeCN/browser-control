@@ -62,12 +62,12 @@ const COMMANDS = {
     optional: ['tabId', 'selector', 'strategy', 'modifiers', 'expectChange', 'observe'],
     strategies: ['auto', 'cdp_keyboard', 'dom_keyboard']
   },
-  select_option: { required: ['selector', 'value'] },
-  set_checked: { required: ['selector', 'checked'] },
+  select_option: { required: ['selector', 'value'], optional: ['tabId'] },
+  set_checked: { required: ['selector', 'checked'], optional: ['tabId'] },
   wait_for: { required: [], optional: ['selector', 'text', 'state', 'timeoutMs', 'tabId', 'expression'] },
   evaluate: { required: ['code'], optional: ['tabId'], example: { code: 'return { title: document.title }' } },
   screenshot: { required: [], optional: ['tabId', 'format', 'quality', 'fullPage', 'file_name', 'fileName'] },
-  save_as_pdf: { required: [] },
+  save_as_pdf: { required: [], optional: ['tabId', 'paper_format', 'landscape', 'scale', 'print_background', 'file_name'] },
   observe_start: { required: [], optional: ['tabId', 'mode', 'baselineId', 'includeNetworkMarker', 'maxTextChars', 'maxTextRuns'], example: { includeNetworkMarker: true } },
   observe_diff: { required: ['baselineId'], optional: ['tabId', 'includeCurrent', 'includeNetwork', 'maxAdded', 'maxRemoved', 'maxSummaryChars', 'allowStaleNavigationDiff'], example: { baselineId: 'obs_...', includeNetwork: true } },
   network: { required: ['cmd'], optional: ['filter', 'requestId', 'includeResources', 'tabId', 'scope', 'sinceTimestampMs', 'limit'], example: { cmd: 'detail', requestId: '<id>' } },
@@ -75,12 +75,12 @@ const COMMANDS = {
   network_list: { required: [], optional: ['filter', 'sinceTimestampMs', 'limit'], example: { filter: '/api/' } },
   network_detail: { required: ['requestId'], optional: [], example: { requestId: '<id from network_list>' } },
   network_stop: { required: [] },
-  upload: { required: ['selector', 'files'] },
+  upload: { required: ['selector', 'files'], optional: ['tabId'] },
   download: { required: ['url'], optional: ['filename', 'saveAs'] },
   get_text: { required: [], optional: ['tabId', 'scope', 'maxChars', 'includeRuns'], example: { scope: 'viewport', maxChars: 4000 } },
   attach_tab: { required: [], optional: ['tabId', 'urlIncludes', 'titleIncludes', 'active'], example: { urlIncludes: 'example.com' } },
   list_tabs: { required: [] },
-  close_tab: { required: [] },
+  close_tab: { required: [], optional: ['tabId'] },
   close_session: { required: [] }
 };
 

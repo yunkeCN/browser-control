@@ -76,7 +76,7 @@ Use helper scripts instead of embedding base64 in the conversation:
 
 ```bash
 bash skills/browser-control/scripts/health-check.sh
-bash skills/browser-control/scripts/screenshot.sh -p
+bash skills/browser-control/scripts/screenshot.sh -s demo -p
 ```
 
 Artifacts are written under `~/.browser-control/artifacts` unless `BROWSER_CONTROL_ARTIFACT_DIR` is set.
