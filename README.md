@@ -38,6 +38,8 @@ Tagged GitHub releases publish two archives:
 - `browser-control-skill-<tag>.zip`: the complete `browser-control/` Skill directory, including `SKILL.md`, `scripts/`, `references/`, `extension/`, and vendored `ws`.
 - `browser-control-extension-<tag>.zip`: only the Chrome `extension/` directory, for users who just want to load the browser extension.
 
+Download release packages from <https://github.com/yunkeCN/browser-control/releases>.
+
 ## Chrome Extension Setup
 
 Browser Control needs the bundled extension loaded in Chrome.
@@ -54,6 +56,8 @@ Browser Control needs the bundled extension loaded in Chrome.
 4. Click **Load unpacked**.
 5. Select the `extension/` directory inside the installed `browser-control` skill.
 6. Run `node scripts/browser-control.js doctor --json` again and confirm `extension_connected` is true.
+
+If the installed Skill `extension/` directory is not convenient to select, download `browser-control-extension-<tag>.zip` from <https://github.com/yunkeCN/browser-control/releases>, unzip it, and load the extracted `extension/` directory instead.
 
 When working from this source repository, the loadable extension is generated at `skills/browser-control/extension/`.
 

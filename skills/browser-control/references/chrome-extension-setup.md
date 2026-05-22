@@ -16,6 +16,16 @@ The skill is self-contained: the Chrome Load unpacked directory is bundled at `<
 
 `doctor --json` reports the self-contained extension path and, when Chrome profile data is readable, the currently loaded unpacked extension path. It also reports extension runtime metadata after the extension connects to the daemon. Missing runtime metadata is a warning for stale/legacy extensions, not a global command blocker.
 
+## Release package load
+
+Use the installed skill's `extension/` directory, or use the GitHub release package:
+
+1. Open <https://github.com/yunkeCN/browser-control/releases>.
+2. Download `browser-control-extension-<tag>.zip`.
+3. Unzip the archive.
+4. In `chrome://extensions`, choose **Load unpacked** and select the extracted `extension/` directory.
+5. Run `node scripts/browser-control.js doctor --json` and confirm `extension_connected` is true.
+
 ## Repository development load
 
 When working from the source repository, run `npm run build` to regenerate `skills/browser-control/extension` from `src/extension`.

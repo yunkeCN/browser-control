@@ -43,6 +43,8 @@ If a stale PID is reported, rerun `start`; the CLI cleans stale Browser Control 
 4. Reload the extension if it was already loaded.
 5. Re-run `doctor --json` and confirm `extension_connected` is true.
 
+For the release package option, see `references/chrome-extension-setup.md`.
+
 The editable extension source path is `<repo>/src/extension`; the Chrome Load unpacked path is the self-contained `<skill>/extension` directory, generated at `<repo>/skills/browser-control/extension` during repository development. Run `npm run build` before reloading after source edits.
 
 ## Source reload matrix
