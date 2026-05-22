@@ -238,4 +238,7 @@ test('protocol command metadata lists documented optional args for file, tab, an
   for (const field of ['tabId', 'urlIncludes', 'titleIncludes', 'active']) {
     assert.equal(COMMANDS.attach_tab.optional.includes(field), true, `${field} should be listed for attach_tab`);
   }
+  for (const field of ['urlIncludes', 'titleIncludes', 'active', 'tabId', 'attach']) {
+    assert.equal(COMMANDS.find_tab.optional.includes(field), true, `${field} should be listed for find_tab`);
+  }
 });

@@ -44,7 +44,7 @@ const EXTENSION_CAPABILITY_HINTS = [
 
 const COMMANDS = {
   navigate: { required: ['url'], optional: ['newTab', 'timeoutMs'] },
-  find_tab: { required: [] },
+  find_tab: { required: [], optional: ['urlIncludes', 'titleIncludes', 'active', 'tabId', 'attach'] },
   snapshot: { required: [], optional: ['tabId', 'maxDepth', 'roles', 'tags', 'hasVisibleText', 'textIncludes', 'viewportOnly', 'maxElements'], example: { tabId: 123, roles: ['button', 'link'], hasVisibleText: true, maxElements: 50 } },
   click: {
     required: ['selector'],
