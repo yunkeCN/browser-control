@@ -48,7 +48,7 @@
     "pack:dry-run": "npm pack --dry-run",
     "prepack": "bun run build",
     "preupload": "bun run clean && bun run build:extension",
-    "upload": "bunx yupload -d .static --name @ai-lab/browser-control",
+    "upload": "cp package.json .static/package.json &&  bunx yupload -d .static --name @ai-lab/browser-control",
     "debug": "bun --hot src/debug_app/server.ts"
   },
   "devDependencies": {
