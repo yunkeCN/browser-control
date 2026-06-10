@@ -7,7 +7,9 @@
     "test:integration": "BROWSER_CONTROL_REAL_TEST=1 bun test tests/integration",
     "clean": "rm -rf ./dist",
     "build:extension": "bun run scripts/build-extension.ts",
-    "build": "bun run clean && bun run build:extension",
+    "build": "bun run clean && bun run build:extension && cp package.json dist/package.json",
+    "preupload": "bun run build",
+    "upload": "bunx yupload -d dist --name @ai-lab/browser-control", 
     "debug": "bun --hot src/debug_app/server.ts"
   },
   "devDependencies": {
