@@ -5,11 +5,16 @@
  * "编译期未知形态"的 artifact，附在 Markdown 里告诉 LLM artifact 内容的形状。
  *
  * 设计要点：
- * - 纯函数，无 fs / 无第三方依赖。
- * - 抽出"结构复杂"的子对象为命名 interface（key 数 > 4 或嵌套 > 1 层）。
- * - 数组多元素结构不一致时折叠为 union。
+ * - `inferTsType(value, opts)`：单值推断，抽出"结构复杂"的子对象为命名 interface
+ *   （key 数 > 4 或嵌套 > 1 层），数组多元素结构不一致时折叠为 union。
+ *   evaluate / error renderer 使用此入口。
+ * - `inferTypeAlias(samples, opts)`：多样本类型别名推断，跨样本合并键并标 `?`，
+ *   primitive 类型 union，最终经 `ts.createPrinter` 规范化打印。
+ *   network_detail 的 4 块类型推断使用此入口。
  * - 限深、限输出字节，防止天文数字 JSON 把推导结果撑爆。
  */
+
+import * as ts from "typescript"
 
 export interface InferTsOptions {
   /** 根类型名，默认 "T" */
@@ -177,4 +182,118 @@ function makeInterfaceName(hint: string, n: number, existing: Map<string, string
     name = `${base}${suffix}`
   }
   return name
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 多样本类型别名推断（对齐 mt-cli src/utils/code.ts 的算法）
+// ────────────────────────────────────────────────────────────────────────────
+
+export interface InferTsAliasOptions {
+  /** 根类型名，无默认值 */
+  name: string
+  /** 输出总字节上限，默认 4096；超出截断 */
+  maxOutputBytes?: number
+}
+
+type UnknownRecord = Record<string, unknown>
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function propertyNameFor(key: string): string {
+  return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key)
+}
+
+function primitiveTypeOf(value: unknown): string {
+  if (value === null) return "null"
+  if (value === undefined) return "undefined"
+  switch (typeof value) {
+    case "string":
+      return "string"
+    case "number":
+      return "number"
+    case "boolean":
+      return "boolean"
+    case "bigint":
+      return "bigint"
+    default:
+      return "unknown"
+  }
+}
+
+function indentMultiline(value: string, level: number): string {
+  if (!value.includes("\n")) return value
+  const pad = "  ".repeat(level)
+  return value
+    .split("\n")
+    .map((line, index) => (index === 0 ? line : `${pad}${line}`))
+    .join("\n")
+}
+
+function inferAliasObjectType(records: UnknownRecord[], level: number): string {
+  const keys = [...new Set(records.flatMap((record) => Object.keys(record)))].sort()
+  if (keys.length === 0) return "Record<string, never>"
+
+  const pad = "  ".repeat(level)
+  const childPad = "  ".repeat(level + 1)
+  const lines = keys.map((key) => {
+    const values = records
+      .filter((record) => Object.prototype.hasOwnProperty.call(record, key))
+      .map((record) => record[key])
+    const optional = values.length < records.length ? "?" : ""
+    const typeCode = indentMultiline(inferAliasType(values, level + 1), level + 1)
+    return `${childPad}${propertyNameFor(key)}${optional}: ${typeCode};`
+  })
+
+  return `{\n${lines.join("\n")}\n${pad}}`
+}
+
+function inferAliasArrayType(arrays: unknown[][], level: number): string {
+  const itemType = inferAliasType(arrays.flat(), level)
+  return itemType.includes("\n") ? `Array<${itemType}>` : `${itemType}[]`
+}
+
+function inferAliasType(values: unknown[], level = 0): string {
+  if (values.length === 0) return "unknown"
+
+  const records = values.filter(isRecord)
+  const arrays = values.filter(Array.isArray)
+  const types = [
+    records.length > 0 ? inferAliasObjectType(records, level) : null,
+    arrays.length > 0 ? inferAliasArrayType(arrays, level) : null,
+    ...values
+      .filter((value) => !isRecord(value) && !Array.isArray(value))
+      .map(primitiveTypeOf),
+  ].filter((t): t is string => t !== null)
+
+  const uniqueTypes = [...new Set(types)]
+  if (uniqueTypes.length === 0 || uniqueTypes.includes("unknown")) return "unknown"
+  return uniqueTypes.length === 1 ? uniqueTypes[0]! : uniqueTypes.join(" | ")
+}
+
+function formatTsCode(code: string): string {
+  const sourceFile = ts.createSourceFile(
+    "inferred-types.ts",
+    code,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TS,
+  )
+  return ts.createPrinter({ newLine: ts.NewLineKind.LineFeed }).printFile(sourceFile).trim()
+}
+
+/**
+ * 多样本类型别名推断。
+ *
+ * 跨样本合并 object key（缺席记录的字段标 `?`），primitive 类型 union。
+ * 数组全量 `flat()` 后递归（不抽样）。返回 `type Name = ...;`，经
+ * ts.createPrinter 规范化打印。
+ */
+export function inferTypeAlias(samples: unknown[], opts: InferTsAliasOptions): string {
+  const maxOutputBytes = opts.maxOutputBytes ?? 4096
+  const body = inferAliasType(samples)
+  const formatted = formatTsCode(`type ${opts.name} = ${body};`)
+  if (formatted.length <= maxOutputBytes) return formatted
+  return `${formatted.slice(0, maxOutputBytes)}\n// ...truncated for size`
 }

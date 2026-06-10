@@ -40,6 +40,8 @@ export interface RenderOptions {
   responseBodyInlineBytes?: number
   /** 响应体预览字节数（默认 800） */
   responseBodyPreviewBytes?: number
+  /** 类型推断时拉取同源同路径的兄弟请求上限（默认 30） */
+  networkTypeSampleLimit?: number
 
   // ---- get_text ----
   /** 页面文本内联展示字节上限（默认 4000） */
@@ -77,6 +79,7 @@ export const RENDER_DEFAULTS = {
   requestBodyPreviewBytes: 400,
   responseBodyInlineBytes: 2000,
   responseBodyPreviewBytes: 800,
+  networkTypeSampleLimit: 30,
   textInlineBytes: 4000,
   textPreviewBytes: 1500,
   cookiesInlineBytes: 1500,
