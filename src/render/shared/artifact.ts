@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { bytes } from "./format"
@@ -93,6 +93,57 @@ async function writeRaw(args: WriteCommon & {
 function resolveSchemaTs(name: SchemaName | undefined, fallback: string | undefined): string | undefined {
   if (name && SCHEMA_STRINGS[name]) return SCHEMA_STRINGS[name]
   return fallback
+}
+
+/**
+ * 稳定文件名写入结果。`cacheHit=true` 表示文件已存在且内容字节相等,跳过了 writeFile。
+ */
+export interface StableArtifactResult extends ArtifactWriteResult {
+  cacheHit: boolean
+}
+
+/**
+ * 按调用方给定的**稳定**文件名写入(不走 `artifactFilename` 的 seq+rand)。
+ * 文件已存在且内容字节相等 → 不重写,返回 `cacheHit=true`。
+ *
+ * 用途:类型推断等"按接口幂等"的产物,通过 cache hit 避免重复占用 LLM 上下文。
+ * 调用方负责保证 fileName stem 在文件系统上安全(slug 化后传入)。
+ */
+export async function writeStableArtifact(args: {
+  basePath: string
+  fileName: string
+  ext: string
+  format: ArtifactFormat
+  content: string
+  meta?: Record<string, string | number>
+}): Promise<StableArtifactResult> {
+  await mkdir(args.basePath, { recursive: true })
+  const cleanExt = args.ext.startsWith(".") ? args.ext.slice(1) : args.ext
+  const fileName = `${args.fileName}.${cleanExt}`
+  const filePath = path.join(args.basePath, fileName)
+
+  let existing: string | null = null
+  try {
+    existing = await readFile(filePath, "utf8")
+  } catch {
+    // 文件不存在或不可读 → 当作首次写入
+  }
+
+  let cacheHit = false
+  if (existing === args.content) {
+    cacheHit = true
+  } else {
+    await writeFile(filePath, args.content, "utf8")
+  }
+
+  return {
+    filePath,
+    fileName,
+    size: Buffer.byteLength(args.content, "utf8"),
+    format: args.format,
+    meta: args.meta,
+    cacheHit,
+  }
 }
 
 /**

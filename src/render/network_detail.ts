@@ -1,10 +1,16 @@
 import type { BrowserController } from "../schemas"
 import type * as NetworkType from "../schemas/actions/network"
-import { artifactPointerBlock, writeJsonArtifact, writeTextArtifact } from "./shared/artifact"
+import {
+  artifactPointerBlock,
+  writeJsonArtifact,
+  writeStableArtifact,
+  writeTextArtifact,
+  type StableArtifactResult,
+} from "./shared/artifact"
 import { renderError } from "./shared/error"
-import { codeFence, joinSections, kv, table, truncate } from "./shared/format"
+import { bytes, codeFence, joinSections, kv, table, truncate } from "./shared/format"
 import { inferTsType } from "./shared/infer_ts"
-import { buildNetworkTypeBlocks } from "./shared/network_types"
+import { buildNetworkTypeBlocks, endpointSlug, joinNetworkTypeBlocks } from "./shared/network_types"
 import { RENDER_DEFAULTS } from "./shared/options"
 import { parseJsonField } from "./shared/parse_json_field"
 import type { RenderFn } from "./shared/types"
@@ -44,7 +50,7 @@ export const renderNetworkDetail: RenderFn<NetworkType.NetworkDetailResult> = as
   const respHeaders = renderHeaders("Response headers", result.responseHeaders, headerTruncate)
 
   const samples = await collectSamples(result, browserController, networkTypeSampleLimit)
-  const typesSection = renderInferredTypes(samples, result.url, result.method)
+  const typesSection = await renderInferredTypes(samples, result.url, result.method, artifactBasePath)
 
   const reqBody = await renderBody({
     label: "Request body",
@@ -134,24 +140,47 @@ async function collectSamples(
 }
 
 /**
- * 渲染 `### Inferred Types` 段：4 块 TS code 拼到一个 ts fence 内，前缀样本量与过滤器。
+ * 渲染 `### Inferred Types` 段。
+ *
+ * 推断结果按接口（method + host + pathname）写入稳定文件名 artifact：
+ * - **cache hit**（文件存在且内容字节相等）：只贴文件指针 + 样本数 note，
+ *   完全省略 4 块 TS 代码 — 节约 LLM 上下文，需要细节让 LLM 自行 Read。
+ * - **cache miss**（首次/类型变了）：写盘 + 完整 fenced TS 代码渲染。
+ * - **写盘失败**：静默回退到 inline TS code，不让缓存层拖垮主路径。
  */
-function renderInferredTypes(
+async function renderInferredTypes(
   samples: NetworkType.NetworkDetailResult[],
   refUrl: string | null,
   refMethod: string | null,
-): string {
+  basePath: string,
+): Promise<string> {
   const blocks = buildNetworkTypeBlocks(samples)
+  const content = joinNetworkTypeBlocks(blocks)
 
   const filter = urlFilterOf(refUrl) ?? "(none)"
   const filterLabel = refMethod ? `${refMethod} ${filter}` : filter
   const note = `_From ${samples.length} request(s). Filter: ${filterLabel}_`
 
-  const tsBody = [blocks.headerCode, blocks.queryCode, blocks.requestBodyCode, blocks.responseBodyCode]
-    .filter((b): b is string => Boolean(b))
-    .join("\n\n")
+  let ref: StableArtifactResult | null = null
+  try {
+    ref = await writeStableArtifact({
+      basePath,
+      fileName: `${METHOD}-types-${endpointSlug(refMethod, refUrl)}`,
+      ext: "ts",
+      format: "typescript",
+      content,
+      meta: { samples: samples.length },
+    })
+  } catch {
+    // 写盘失败 → 退回 inline 渲染
+  }
 
-  return joinSections("### Inferred Types", note, codeFence(tsBody, "ts"))
+  if (ref?.cacheHit) {
+    const pointer = `[cached → ${ref.filePath}, ${bytes(ref.size)}, samples=${samples.length}]\nformat: typescript`
+    return joinSections("### Inferred Types", note, pointer)
+  }
+
+  return joinSections("### Inferred Types", note, codeFence(content, "ts"))
 }
 
 interface RenderBodyArgs {

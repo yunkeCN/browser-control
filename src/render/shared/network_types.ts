@@ -140,3 +140,44 @@ export function buildNetworkTypeBlocks(
 
   return result
 }
+
+/**
+ * 拼接 4 块 TS 代码为一段(用于写盘与 cache 字节对比),不含外层 fence。
+ * 缺失的块直接跳过,块间单空行分隔。
+ */
+export function joinNetworkTypeBlocks(blocks: NetworkTypeBlocks): string {
+  return [blocks.headerCode, blocks.queryCode, blocks.requestBodyCode, blocks.responseBodyCode]
+    .filter((b): b is string => Boolean(b))
+    .join("\n\n")
+}
+
+/**
+ * 把 method + url 生成稳定的文件系统安全 slug。
+ *
+ * 例:
+ *   POST https://api.example.com/users?p=1 → "POST-api.example.com-users"
+ *   GET  https://x.io/a/b/c                → "GET-x.io-a-b-c"
+ *   url 不合法 / null                       → "METHOD-unknown"
+ *   method 缺失                              → "UNKNOWN-..."
+ */
+export function endpointSlug(method: string | null, url: string | null): string {
+  const m = (method ?? "UNKNOWN").toUpperCase()
+
+  let hostPath = "unknown"
+  if (url) {
+    try {
+      const u = new URL(url)
+      const host = u.host || "unknown"
+      const path = u.pathname.replace(/^\/+|\/+$/g, "").replace(/\/+/g, "-")
+      hostPath = path ? `${host}-${path}` : host
+    } catch {
+      // 保持 "unknown"
+    }
+  }
+
+  // 白名单:仅 [A-Za-z0-9._-];其余替为 `-`,合并连续连字符,trim 边界
+  return `${m}-${hostPath}`
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "")
+}

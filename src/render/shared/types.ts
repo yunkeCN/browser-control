@@ -45,3 +45,4 @@ export type ArtifactFormat =
   | "jpeg"
   | "webp"
   | "binary"
+  | "typescript"
