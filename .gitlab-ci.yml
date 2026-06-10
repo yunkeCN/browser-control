@@ -4,7 +4,7 @@ stages:
 
 publish:
   stage: publish
-  image: node:14.17.1
+  image: yunke-registry.cn-hangzhou.cr.aliyuncs.com/looban/images:bun
   script:
     - echo -e $NPM_AUTH_CONTENT >> ~/.npmrc
     - bun install
@@ -18,7 +18,7 @@ publish:
 
 publish-beta:
   stage: publish
-  image: node:14.17.1
+  image: yunke-registry.cn-hangzhou.cr.aliyuncs.com/looban/images:bun
   script:
     - echo -e $NPM_AUTH_CONTENT >> ~/.npmrc
     - bun install
