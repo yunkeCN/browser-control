@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: oklch(0.145 0 0);
+  --color-panel: oklch(0.185 0 0);
+  --color-panel-2: oklch(0.21 0 0);
+  --color-border: oklch(0.28 0 0);
+  --color-fg: oklch(0.97 0 0);
+  --color-muted: oklch(0.62 0 0);
+  --color-primary: oklch(0.62 0.19 255);
+  --color-primary-fg: oklch(0.99 0 0);
+  --color-ring: oklch(0.62 0.19 255);
+  --color-success: oklch(0.72 0.18 150);
+  --color-danger: oklch(0.64 0.21 25);
+  --color-warning: oklch(0.78 0.16 80);
+  --radius: 0.65rem;
+}
+
+* {
+  border-color: var(--color-border);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Slim scrollbars to match the dark UI */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 9999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+}
