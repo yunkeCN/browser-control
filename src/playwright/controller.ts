@@ -1016,10 +1016,6 @@ export class PlaywrightBrowserController implements PlaywrightController {
   }
 }
 
-export function createPlaywrightBrowserController(context: BrowserContext): PlaywrightBrowserController {
-  return new PlaywrightBrowserController(context)
-}
-
 async function pressKeyboardWithModifiers(page: Page, key: string, modifiers?: string[]): Promise<void> {
   for (const modifier of modifiers ?? []) await page.keyboard.down(modifier)
   try {

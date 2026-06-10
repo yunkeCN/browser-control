@@ -8,16 +8,17 @@ import { zipSync, type Zippable } from "fflate"
 const root = join(import.meta.dir, "..")
 const extensionDir = join(root, "src", "chrome", "extension")
 const uiDir = join(extensionDir, "ui")
-const distDir = join(root, "dist", "chrome_extension")
-const zipPath = join(root, "dist", "browser-control.zip")
+const staticDir = join(root, ".static")
+const extensionOutDir = join(staticDir, "chrome-extension")
+const zipPath = join(staticDir, "browser-control.zip")
 
-await rm(distDir, { recursive: true, force: true })
-await mkdir(distDir, { recursive: true })
+await rm(staticDir, { recursive: true, force: true })
+await mkdir(extensionOutDir, { recursive: true })
 
 // 2. Bundle service worker with Bun
 const result = await Bun.build({
   entrypoints: [join(extensionDir, "index.ts")],
-  outdir: distDir,
+  outdir: extensionOutDir,
   target: "browser",
   format: "esm",
   minify: true,
@@ -39,7 +40,7 @@ await viteBuild({
   publicDir: false,
   plugins: [svelte(), tailwindcss()],
   build: {
-    outDir: distDir,
+    outDir: extensionOutDir,
     emptyOutDir: false,
     minify: true,
     target: "esnext",
@@ -55,20 +56,20 @@ console.log("✓ ui pages built with Vite")
 
 // 4. Copy extension icons from the UI source directory
 const iconFiles = ["icon16.png", "icon32.png", "icon48.png", "icon128.png"]
-const distIconsDir = join(distDir, "icons")
+const distIconsDir = join(extensionOutDir, "icons")
 await mkdir(distIconsDir, { recursive: true })
 await Promise.all(iconFiles.map((file) => copyFile(join(uiDir, "icons", file), join(distIconsDir, file))))
 console.log("✓ extension icons copied")
 
 // 5. Copy manifest.json
-await copyFile(join(root, "manifest.json"), join(distDir, "manifest.json"))
+await copyFile(join(root, "manifest.json"), join(extensionOutDir, "manifest.json"))
 console.log("✓ manifest.json copied")
 
 // 6. Package built extension into zip archive
-await packZip(distDir, zipPath)
+await packZip(extensionOutDir, zipPath)
 
 console.log(`✓ extension archived → ${zipPath}`)
-console.log(`\nDone → ${distDir}`)
+console.log(`\nDone → ${extensionOutDir}`)
 
 type FileEntry = {
   name: string

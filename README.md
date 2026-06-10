@@ -1,20 +1,47 @@
-# browser-control
+# @yunke/browser-control
 
-To install dependencies:
+Browser control schemas and controller implementations for Playwright and the Browser Control Chrome extension.
 
-```bash
-bun install
-```
-
-To run:
+## Install
 
 ```bash
-bun run index.ts
+npm install @yunke/browser-control
 ```
 
-This project was created using `bun init` in bun v1.3.14. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+## Usage
 
+```ts
+import { PlaywrightBrowserController } from "@yunke/browser-control/playwright"
+```
 
-# static files
+```ts
+import { ChromeBrowserController } from "@yunke/browser-control/chrome"
+```
 
-[chrome static files](https://omp.myscrm.cn/user/micro/fe-static-management/files?project_id=4b6a6bf3-5f3c-43c7-8868-91084ab73032&version=prod)
+```ts
+import type { BrowserController } from "@yunke/browser-control/schemas"
+```
+
+## Build
+
+```bash
+bun run build
+```
+
+The build writes JavaScript bundles and declaration files to `dist/`, and also packages the Chrome extension:
+
+- `dist/index.js`
+- `dist/src/schemas/index.js`
+- `dist/src/playwright/index.js`
+- `dist/src/chrome/index.js`
+- `dist/types/**`
+- `.static/chrome-extension/**`
+- `.static/browser-control.zip`
+
+## Publishing Check
+
+```bash
+npm pack --dry-run
+```
+
+The package uses a `files` whitelist, so only `dist/**`, `README.md`, and npm-required metadata are included. `.static/**` is a deployment artifact for extension upload, not part of the npm package.

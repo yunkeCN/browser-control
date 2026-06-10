@@ -1,6 +1,3 @@
-export {
-  PlaywrightBrowserController,
-  createPlaywrightBrowserController,
-} from "./controller"
+export { PlaywrightBrowserController } from "./controller"
 
 export { BrowserControllerError } from "../schemas/errors"
