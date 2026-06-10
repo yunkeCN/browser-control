@@ -11,10 +11,6 @@ const uiDir = join(extensionDir, "ui")
 const distDir = join(root, "dist", "chrome_extension")
 const zipPath = join(root, "dist", "browser-control.zip")
 
-// 1. Read version from outer package.json
-const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf-8"))
-const version: string = pkg.version ?? "0.0.0"
-
 await rm(distDir, { recursive: true, force: true })
 await mkdir(distDir, { recursive: true })
 
@@ -64,11 +60,9 @@ await mkdir(distIconsDir, { recursive: true })
 await Promise.all(iconFiles.map((file) => copyFile(join(uiDir, "icons", file), join(distIconsDir, file))))
 console.log("✓ extension icons copied")
 
-// 5. Copy manifest.json with version injected
-const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf-8"))
-manifest.version = version
-await writeFile(join(distDir, "manifest.json"), JSON.stringify(manifest, null, 2))
-console.log(`✓ manifest.json  version=${version}`)
+// 5. Copy manifest.json
+await copyFile(join(root, "manifest.json"), join(distDir, "manifest.json"))
+console.log("✓ manifest.json copied")
 
 // 6. Package built extension into zip archive
 await packZip(distDir, zipPath)

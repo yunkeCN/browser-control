@@ -1,9 +1,9 @@
 stages:
-  - publish
-  - publish-beta
+  - publish-extension
 
-publish:
-  stage: publish
+# 上传插件到静态资源管理站点
+publish-extension:
+  stage: publish-
   image: yunke-registry.cn-hangzhou.cr.aliyuncs.com/looban/images:bun
   script:
     - echo -e $NPM_AUTH_CONTENT >> ~/.npmrc
@@ -13,19 +13,5 @@ publish:
   rules:
     - if: '$CI_COMMIT_BRANCH == "master"'
       changes:
-        - package.json
-      when: always
-
-publish-beta:
-  stage: publish
-  image: yunke-registry.cn-hangzhou.cr.aliyuncs.com/looban/images:bun
-  script:
-    - echo -e $NPM_AUTH_CONTENT >> ~/.npmrc
-    - bun install
-    - bun upload --tag=beta # 上传 beta
-
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "beta"'
-      changes:
-        - package.json
+        - manifest.json
       when: always
