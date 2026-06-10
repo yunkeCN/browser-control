@@ -1,0 +1,31 @@
+stages:
+  - publish
+  - publish-beta
+
+publish:
+  stage: publish
+  image: node:14.17.1
+  script:
+    - echo -e $NPM_AUTH_CONTENT >> ~/.npmrc
+    - bun install
+    - bun upload # 上传
+
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master"'
+      changes:
+        - package.json
+      when: always
+
+publish-beta:
+  stage: publish
+  image: node:14.17.1
+  script:
+    - echo -e $NPM_AUTH_CONTENT >> ~/.npmrc
+    - bun install
+    - bun upload --tag=beta # 上传 beta
+
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "beta"'
+      changes:
+        - package.json
+      when: always
