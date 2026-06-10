@@ -1,2 +1,10 @@
 [serve.static]
 plugins = ["bun-plugin-tailwind"]
+
+# 云客
+[install.scopes]
+"@yunke" = { url = "https://registry-npm.myscrm.cn/repository/pkg/" }
+
+# 全局默认 registry
+[install]
+registry = "https://registry.npmjs.org"
