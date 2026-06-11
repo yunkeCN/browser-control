@@ -1,6 +1,6 @@
 import Type from "typebox"
 
-export type ToolDefinition<T extends Type.TObject> = {
+export type ToolDefinition<T extends Type.TSchema> = {
   name: string
   description: string
   parameters: T
@@ -288,21 +288,38 @@ export const DownloadTool: ToolDefinition<typeof DownloadParameters> = {
   parameters: DownloadParameters,
 }
 
-export const DragParameters = Type.Object({
-  startX: Type.Optional(Type.Number({ description: "Start X (viewport pixels)." })),
-  startY: Type.Optional(Type.Number({ description: "Start Y (viewport pixels)." })),
-  endX: Type.Optional(Type.Number({ description: "End X (viewport pixels)." })),
-  endY: Type.Optional(Type.Number({ description: "End Y (viewport pixels)." })),
-  startTarget: Type.Optional(Type.String({ description: "Source element ref." })),
-  endTarget: Type.Optional(Type.String({ description: "Drop target ref. With `startTarget`, uses Playwright's `dragTo`." })),
+export const DragParameters = Type.Union([
+  Type.Object({
+    startX: Type.Number({ description: "Start X (viewport CSS pixels)." }),
+    startY: Type.Number({ description: "Start Y (viewport CSS pixels)." }),
+    endX: Type.Number({ description: "End X (viewport CSS pixels)." }),
+    endY: Type.Number({ description: "End Y (viewport CSS pixels)." }),
+  }, {
+    description: "Drag from one viewport coordinate to another.",
+  }),
+  Type.Object({
+    startTarget: Type.String({ description: "Source element ref from `snapshot`, e.g. `@e3`." }),
+    endTarget: Type.String({ description: "Drop target element ref from `snapshot`, e.g. `@e8`." }),
+  }, {
+    description: "Drag one element onto another element.",
+  }),
+  Type.Object({
+    startTarget: Type.String({ description: "Source element ref from `snapshot`, e.g. `@e3`." }),
+    endX: Type.Number({ description: "End X (viewport CSS pixels)." }),
+    endY: Type.Number({ description: "End Y (viewport CSS pixels)." }),
+  }, {
+    description: "Drag an element to a viewport coordinate.",
+  }),
+], {
+  description: "Exactly one drag mode: coordinate→coordinate, element→element, or element→coordinate.",
 })
 
 export const DragTool: ToolDefinition<typeof DragParameters> = {
   name: "drag",
   description:
-    "Drag and drop. Three mutually exclusive modes: (1) coordinate → coordinate (`startX/Y` + `endX/Y`); " +
-    "(2) element → element (`startTarget` + `endTarget`, most reliable for HTML5 DnD); (3) element → " +
-    "coordinate (`startTarget` + `endX/Y`).",
+    "Drag and drop using exactly one mode: (1) coordinate → coordinate with `startX`, `startY`, `endX`, " +
+    "`endY`; (2) element → element with `startTarget`, `endTarget`; (3) element → coordinate with " +
+    "`startTarget`, `endX`, `endY`. Element refs come from `snapshot`. Do not mix fields from different modes.",
   parameters: DragParameters,
 }
 

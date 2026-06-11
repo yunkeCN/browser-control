@@ -69,4 +69,5 @@ export const renderers = {
 } satisfies Renderers
 
 export type { RenderFn } from "./shared/types.js"
+export type { RenderOptions } from "./shared/options.js"
 export { renderArtifactFormatGuide } from "./shared/format_guide.js"

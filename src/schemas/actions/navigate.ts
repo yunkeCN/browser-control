@@ -31,7 +31,7 @@ export type NavigateResult = {
 /** Goback */
 export type NavigateBackArgs ={
   /** 标签页 ID */
-  tabId: string
+  tabId: number|string;
 }
 
 /** Goback Result  */
