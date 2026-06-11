@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import type { NetworkRecord } from "./network"
-import { recordToDetail, recordToListItem } from "./network"
+import type { NetworkRecord } from "./network.js"
+import { recordToDetail, recordToListItem } from "./network.js"
 
 describe("network mapping", () => {
   test("maps captured record to public list and detail shapes", () => {

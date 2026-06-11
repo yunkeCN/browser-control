@@ -1,6 +1,6 @@
 import { access } from "node:fs/promises"
 
-import { controllerError } from "./errors"
+import { controllerError } from "./errors.js"
 
 // ---------------------------------------------------------------------------
 // 内部常量

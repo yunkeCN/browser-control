@@ -1,4 +1,4 @@
-import type BrowserController from "../schemas/controller"
+import type BrowserController from "../schemas/controller.js"
 
 /**
  * 与浏览器插件的通信桥梁。

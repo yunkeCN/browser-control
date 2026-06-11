@@ -1,8 +1,8 @@
-import type * as NavigateType from "../schemas/actions/navigate"
-import { renderError } from "./shared/error"
-import { bullets, joinSections, kv } from "./shared/format"
-import { renderSnapshotTree } from "./shared/snapshot_tree"
-import type { RenderFn } from "./shared/types"
+import type * as NavigateType from "../schemas/actions/navigate.js"
+import { renderError } from "./shared/error.js"
+import { bullets, joinSections, kv } from "./shared/format.js"
+import { renderSnapshotTree } from "./shared/snapshot_tree.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "navigate"
 

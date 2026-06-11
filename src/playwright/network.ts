@@ -5,8 +5,8 @@ import type {
   NetworkListArgs,
   NetworkListItem,
   NetworkListResult,
-} from "../schemas/actions/network"
-import { controllerError } from "../schemas/errors"
+} from "../schemas/actions/network.js"
+import { controllerError } from "../schemas/errors.js"
 
 export type NetworkRecord = {
   id: string

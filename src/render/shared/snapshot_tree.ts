@@ -1,13 +1,13 @@
-import type { SnapshotNode } from "../../schemas/actions/common"
-import { writeYamlArtifact, artifactPointerBlock } from "./artifact"
-import { codeFence, sampleHeadMidTail, truncate } from "./format"
+import type { SnapshotNode } from "../../schemas/actions/common/index.js"
+import { writeYamlArtifact, artifactPointerBlock } from "./artifact.js"
+import { codeFence, sampleHeadMidTail, truncate } from "./format.js"
 
 /**
  * SnapshotNode[] 全程用 YAML 格式表示（inline + artifact）。
  * 阈值：节点数 > 25 或 YAML 长度 > 2KB ⇒ 写 artifact + 一行式预览。
  */
 
-import { RENDER_DEFAULTS } from "./options"
+import { RENDER_DEFAULTS } from "./options.js"
 const INTERACTIVE_ROLES = new Set([
   "button",
   "link",

@@ -1,7 +1,7 @@
 import {
   DEFAULT_HOST_ACCESS_PATTERNS,
   type HostAccessMode,
-} from "./constants"
+} from "./constants.js"
 
 export function normalizePatternsText(raw: string): string {
   return raw

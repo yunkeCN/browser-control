@@ -1,4 +1,4 @@
-import type { ElementInfo, FullObservation } from "./common";
+import type { ElementInfo, FullObservation } from "./common/index.js";
 
 /**
  * 网络请求拦截选项

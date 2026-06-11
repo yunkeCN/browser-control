@@ -1,4 +1,4 @@
-import type { SnapshotNode } from "../schemas/actions/common"
+import type { SnapshotNode } from "../schemas/actions/common/index.js"
 
 // ---------------------------------------------------------------------------
 // 共享的快照树工具

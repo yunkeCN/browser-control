@@ -1,7 +1,7 @@
-import type * as DownloadType from "../schemas/actions/download"
-import { renderError } from "./shared/error"
-import { bytes, joinSections, kv } from "./shared/format"
-import type { RenderFn } from "./shared/types"
+import type * as DownloadType from "../schemas/actions/download.js"
+import { renderError } from "./shared/error.js"
+import { bytes, joinSections, kv } from "./shared/format.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "download"
 

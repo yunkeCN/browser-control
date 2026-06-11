@@ -11,7 +11,7 @@
  * 替代了原先基于 MutationObserver 操作日志 + 噪音过滤 + 去重 + ARIA 关联的整条链路。
  */
 
-import type { DomMutation, DomMutationNode, SnapshotNode } from "../schemas/actions/common"
+import type { DomMutation, DomMutationNode, SnapshotNode } from "../schemas/actions/common/index.js"
 
 /**
  * added 子树递归最大深度。

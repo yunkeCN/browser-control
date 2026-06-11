@@ -1,12 +1,12 @@
 import { Play, RotateCcw, Loader2 } from "lucide-react"
-import type { Command, Field } from "../lib/commands"
-import type { FormState } from "../lib/buildArgs"
-import { Input } from "./ui/input"
-import { Textarea } from "./ui/textarea"
-import { Label } from "./ui/label"
-import { Select } from "./ui/select"
-import { Switch } from "./ui/switch"
-import { Button } from "./ui/button"
+import type { Command, Field } from "../lib/commands.js"
+import type { FormState } from "../lib/buildArgs.js"
+import { Input } from "./ui/input.js"
+import { Textarea } from "./ui/textarea.js"
+import { Label } from "./ui/label.js"
+import { Select } from "./ui/select.js"
+import { Switch } from "./ui/switch.js"
+import { Button } from "./ui/button.js"
 
 function FieldRow({
   field,

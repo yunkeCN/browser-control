@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Header } from "./Header"
-import { CommandList } from "./CommandList"
-import { ParamForm } from "./ParamForm"
-import { ResultPanel, type RunRecord } from "./ResultPanel"
-import { commandById, COMMANDS } from "../lib/commands"
-import { buildArgs, BuildArgsError, seedForm, type FormState } from "../lib/buildArgs"
-import { invoke, status, type ControllerKind, type StatusResponse } from "../lib/api"
+import { Header } from "./Header.js"
+import { CommandList } from "./CommandList.js"
+import { ParamForm } from "./ParamForm.js"
+import { ResultPanel, type RunRecord } from "./ResultPanel.js"
+import { commandById, COMMANDS } from "../lib/commands.js"
+import { buildArgs, BuildArgsError, seedForm, type FormState } from "../lib/buildArgs.js"
+import { invoke, status, type ControllerKind, type StatusResponse } from "../lib/api.js"
 
 export function App() {
   const [controller, setController] = useState<ControllerKind>("playwright")

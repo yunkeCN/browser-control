@@ -2,8 +2,8 @@ import {
   BrowserControllerError,
   type BrowserControllerErrorCode,
   controllerError,
-} from "../../schemas/errors"
-import type { ChromeControllerErrorPayload } from "../protocol"
+} from "../../schemas/errors.js"
+import type { ChromeControllerErrorPayload } from "../protocol.js"
 
 export { BrowserControllerError, controllerError }
 export type { BrowserControllerErrorCode }

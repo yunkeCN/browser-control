@@ -1,5 +1,5 @@
-import type BrowserController from "../../schemas/controller"
-import type { RenderOptions } from "./options"
+import type BrowserController from "../../schemas/controller.js"
+import type { RenderOptions } from "./options.js"
 
 /**
  * 渲染函数签名：每个 BrowserController 方法对应一个 renderer，

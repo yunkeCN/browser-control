@@ -1,7 +1,7 @@
-import type { BrowserController } from "../../schemas/controller"
-import type { ClickResult } from "../../schemas/actions/click"
-import type { FullObservation, TabInfo } from "../../schemas/actions/common"
-import { diffAriaTrees, isAriaTreeStable } from "../../shared/aria-diff"
+import type { BrowserController } from "../../schemas/controller.js"
+import type { ClickResult } from "../../schemas/actions/click.js"
+import type { FullObservation, TabInfo } from "../../schemas/actions/common/index.js"
+import { diffAriaTrees, isAriaTreeStable } from "../../shared/aria-diff.js"
 
 /**
  * 稳定性轮询：连续拍 ARIA snapshot 直到相邻两次相同，
@@ -9,13 +9,13 @@ import { diffAriaTrees, isAriaTreeStable } from "../../shared/aria-diff"
  */
 const SETTLE_RETRY_INTERVAL_MS = 200
 const SETTLE_MAX_RETRIES = 3
-import type { DownloadResult } from "../../schemas/actions/download"
-import type { FillFormResult, UploadFileResult } from "../../schemas/actions/form"
-import type { SnapshotResult } from "../../schemas/actions/snapshot"
-import type { ControllerArgs, ControllerResult } from "../protocol"
-import { type ChromeApi, type ChromeDownloadItem, type ChromeTab, getChromeApi } from "./chrome-api"
-import { type CdpSession, CdpManager } from "./cdp-transport"
-import { BrowserControllerError, controllerError, type BrowserControllerErrorCode } from "./errors"
+import type { DownloadResult } from "../../schemas/actions/download.js"
+import type { FillFormResult, UploadFileResult } from "../../schemas/actions/form.js"
+import type { SnapshotResult } from "../../schemas/actions/snapshot.js"
+import type { ControllerArgs, ControllerResult } from "../protocol.js"
+import { type ChromeApi, type ChromeDownloadItem, type ChromeTab, getChromeApi } from "./chrome-api.js"
+import { type CdpSession, CdpManager } from "./cdp-transport.js"
+import { BrowserControllerError, controllerError, type BrowserControllerErrorCode } from "./errors.js"
 import {
   normalizeSessionName,
   parseObsSeconds,
@@ -44,11 +44,11 @@ import {
   validateType,
   validateUploadFile,
   validateWaitFor,
-} from "../../schemas/validation"
-import { cdpClick, cdpDrag, cdpInsertText, cdpMouseMove, cdpPressKey, cdpScroll as cdpScrollInput, cdpTypeChars } from "./input"
-import { CdpNetworkRecorder } from "./network-recorder"
-import { type PageCommand, type PageCommandResponse, runPageCommand } from "./page-runtime"
-import { cdpCaptureSnapshot, cdpGetActiveElement, cdpResolveElement } from "./snapshot-cdp"
+} from "../../schemas/validation.js"
+import { cdpClick, cdpDrag, cdpInsertText, cdpMouseMove, cdpPressKey, cdpScroll as cdpScrollInput, cdpTypeChars } from "./input.js"
+import { CdpNetworkRecorder } from "./network-recorder.js"
+import { type PageCommand, type PageCommandResponse, runPageCommand } from "./page-runtime.js"
+import { cdpCaptureSnapshot, cdpGetActiveElement, cdpResolveElement } from "./snapshot-cdp.js"
 
 // ---------------------------------------------------------------------------
 // types

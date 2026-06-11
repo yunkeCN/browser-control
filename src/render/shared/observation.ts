@@ -1,8 +1,8 @@
-import type { BaseObservation, FullObservation } from "../../schemas/actions/common"
-import { renderDomDiff } from "./dom_diff"
-import { joinSections, kv } from "./format"
-import { renderNetworkBullets } from "./network_summary"
-import { renderTabInfo } from "./tab"
+import type { BaseObservation, FullObservation } from "../../schemas/actions/common/index.js"
+import { renderDomDiff } from "./dom_diff.js"
+import { joinSections, kv } from "./format.js"
+import { renderNetworkBullets } from "./network_summary.js"
+import { renderTabInfo } from "./tab.js"
 
 /**
  * 渲染 BaseObservation / FullObservation。

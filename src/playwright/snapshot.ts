@@ -1,21 +1,21 @@
 import type { Page } from "playwright"
 
-import type { SnapshotNode } from "../schemas/actions/common"
+import type { SnapshotNode } from "../schemas/actions/common/index.js"
 import {
   countSnapshotTexts,
   filterSnapshotTree,
   flattenSnapshot,
   roleToTag,
   type SnapshotFilter,
-} from "../shared/snapshot-tree"
+} from "../shared/snapshot-tree.js"
 
-export type { SnapshotFilter } from "../shared/snapshot-tree"
+export type { SnapshotFilter } from "../shared/snapshot-tree.js"
 export {
   countSnapshotTexts,
   filterSnapshotTree,
   flattenSnapshot,
   roleToTag,
-} from "../shared/snapshot-tree"
+} from "../shared/snapshot-tree.js"
 
 export type SnapshotCapture = {
   snapshotId: string

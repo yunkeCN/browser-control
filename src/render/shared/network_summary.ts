@@ -1,5 +1,5 @@
-import { writeJsonArtifact, artifactPointerBlock } from "./artifact"
-import { truncate } from "./format"
+import { writeJsonArtifact, artifactPointerBlock } from "./artifact.js"
+import { truncate } from "./format.js"
 
 const DEFAULT_INLINE_LIMIT = 10
 const DEFAULT_PREVIEW_LIMIT = 8

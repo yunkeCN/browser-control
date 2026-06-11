@@ -1,15 +1,15 @@
-import { ChromeExtensionProtocolClient } from "./transport"
+import { ChromeExtensionProtocolClient } from "./transport.js"
 
 export {
   ChromeExtensionBrowserController,
   createChromeExtensionBrowserController,
-} from "./controller"
+} from "./controller.js"
 export {
   ChromeExtensionProtocolClient,
   type ChromeExtensionProtocolClientOptions,
-} from "./transport"
-export { CdpManager, type CdpSession } from "./cdp-transport"
-export { CdpNetworkRecorder } from "./network-recorder"
+} from "./transport.js"
+export { CdpManager, type CdpSession } from "./cdp-transport.js"
+export { CdpNetworkRecorder } from "./network-recorder.js"
 export {
   cdpClick,
   cdpDrag,
@@ -18,7 +18,7 @@ export {
   cdpPressKey,
   cdpScroll,
   cdpTypeChars,
-} from "./input"
+} from "./input.js"
 
 // ---------------------------------------------------------------------------
 // Service worker entry — WS client + side panel setup

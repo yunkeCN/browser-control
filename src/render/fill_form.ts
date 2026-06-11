@@ -1,9 +1,9 @@
-import type * as FormType from "../schemas/actions/form"
-import { renderError } from "./shared/error"
-import { joinSections, table, truncate } from "./shared/format"
-import { renderObservation } from "./shared/observation"
-import { RENDER_DEFAULTS } from "./shared/options"
-import type { RenderFn } from "./shared/types"
+import type * as FormType from "../schemas/actions/form.js"
+import { renderError } from "./shared/error.js"
+import { joinSections, table, truncate } from "./shared/format.js"
+import { renderObservation } from "./shared/observation.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "fill_form"
 

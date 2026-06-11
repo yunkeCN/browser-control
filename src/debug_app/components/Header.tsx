@@ -1,7 +1,7 @@
 import { Puzzle, Globe, Wifi, WifiOff } from "lucide-react"
-import type { ControllerKind, StatusResponse } from "../lib/api"
-import { Segmented } from "./ui/segmented"
-import { Badge } from "./ui/badge"
+import type { ControllerKind, StatusResponse } from "../lib/api.js"
+import { Segmented } from "./ui/segmented.js"
+import { Badge } from "./ui/badge.js"
 
 export function Header({
   controller,

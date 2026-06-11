@@ -1,4 +1,4 @@
-import type { BaseObservation } from "./common";
+import type { BaseObservation } from "./common/index.js";
 
 export type HoverArgs = {
   /** 元素引用（@e 格式）*/

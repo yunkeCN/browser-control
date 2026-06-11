@@ -1,5 +1,5 @@
-import type { ElementInfo } from "../../schemas/actions/common"
-import { truncate } from "./format"
+import type { ElementInfo } from "../../schemas/actions/common/index.js"
+import { truncate } from "./format.js"
 
 /**
  * 单行渲染 ElementInfo：

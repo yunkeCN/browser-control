@@ -3,7 +3,7 @@ import type {
   ChromeControllerErrorPayload,
   ChromeControllerRequest,
   ChromeControllerResultMessage,
-} from "../protocol"
+} from "../protocol.js"
 
 export function isChromeControllerRequest(value: unknown): value is ChromeControllerRequest {
   if (!value || typeof value !== "object") return false

@@ -1,8 +1,8 @@
-import type { ChromeControllerHelloMessage, ChromeControllerMethod, ChromeControllerRequest } from "../protocol"
-import { ChromeExtensionBrowserController } from "./controller"
-import { type ChromeApi, getChromeApi } from "./chrome-api"
-import { toErrorPayload } from "./errors"
-import { errorMessage, isChromeControllerRequest, resultMessage } from "./messages"
+import type { ChromeControllerHelloMessage, ChromeControllerMethod, ChromeControllerRequest } from "../protocol.js"
+import { ChromeExtensionBrowserController } from "./controller.js"
+import { type ChromeApi, getChromeApi } from "./chrome-api.js"
+import { toErrorPayload } from "./errors.js"
+import { errorMessage, isChromeControllerRequest, resultMessage } from "./messages.js"
 
 export type ChromeExtensionProtocolClientOptions = {
   endpoint?: string

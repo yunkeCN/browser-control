@@ -1,7 +1,7 @@
-import type { DomDiffObservation, DomMutation, DomMutationNode } from "../../schemas/actions/common"
-import { writeYamlArtifact, artifactPointerBlock } from "./artifact"
-import { joinSections } from "./format"
-import { RENDER_DEFAULTS } from "./options"
+import type { DomDiffObservation, DomMutation, DomMutationNode } from "../../schemas/actions/common/index.js"
+import { writeYamlArtifact, artifactPointerBlock } from "./artifact.js"
+import { joinSections } from "./format.js"
+import { RENDER_DEFAULTS } from "./options.js"
 
 // 以下阈值已收敛到 RenderOptions.mutationInlineLimit；此处仅保留默认值引用。
 

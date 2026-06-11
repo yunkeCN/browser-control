@@ -1,8 +1,8 @@
 import type { Locator, Page } from "playwright"
 
-import type { ElementInfo } from "../schemas/actions/common"
-import { controllerError } from "../schemas/errors"
-import { normalizeRef } from "./snapshot"
+import type { ElementInfo } from "../schemas/actions/common/index.js"
+import { controllerError } from "../schemas/errors.js"
+import { normalizeRef } from "./snapshot.js"
 
 export type ElementTargetArgs = {
   target?: string

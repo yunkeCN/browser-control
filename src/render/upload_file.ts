@@ -1,7 +1,7 @@
-import type * as FormType from "../schemas/actions/form"
-import { renderError } from "./shared/error"
-import { joinSections } from "./shared/format"
-import type { RenderFn } from "./shared/types"
+import type * as FormType from "../schemas/actions/form.js"
+import { renderError } from "./shared/error.js"
+import { joinSections } from "./shared/format.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "upload_file"
 

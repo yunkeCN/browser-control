@@ -1,7 +1,7 @@
 /// <reference types="chrome" />
 
-import { type ChromeApi, getChromeApi } from "./chrome-api"
-import { controllerError } from "../../schemas/errors"
+import { type ChromeApi, getChromeApi } from "./chrome-api.js"
+import { controllerError } from "../../schemas/errors.js"
 
 /**
  * chrome.debugger.attach 在以下情况下会拒绝附加：

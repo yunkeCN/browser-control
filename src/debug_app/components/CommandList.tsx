@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react"
 import { Search } from "lucide-react"
-import { COMMANDS, GROUPS, type Command } from "../lib/commands"
-import { Input } from "./ui/input"
-import { cn } from "../lib/utils"
+import { COMMANDS, GROUPS, type Command } from "../lib/commands.js"
+import { Input } from "./ui/input.js"
+import { cn } from "../lib/utils.js"
 
 export function CommandList({
   selected,

@@ -1,19 +1,19 @@
-import type { BrowserController } from "../schemas"
-import type * as NetworkType from "../schemas/actions/network"
+import type { BrowserController } from "../schemas/index.js"
+import type * as NetworkType from "../schemas/actions/network.js"
 import {
   artifactPointerBlock,
   writeJsonArtifact,
   writeStableArtifact,
   writeTextArtifact,
   type StableArtifactResult,
-} from "./shared/artifact"
-import { renderError } from "./shared/error"
-import { bytes, codeFence, joinSections, kv, table, truncate } from "./shared/format"
-import { inferTsType } from "./shared/infer_ts"
-import { buildNetworkTypeBlocks, endpointSlug, joinNetworkTypeBlocks } from "./shared/network_types"
-import { RENDER_DEFAULTS } from "./shared/options"
-import { parseJsonField } from "./shared/parse_json_field"
-import type { RenderFn } from "./shared/types"
+} from "./shared/artifact.js"
+import { renderError } from "./shared/error.js"
+import { bytes, codeFence, joinSections, kv, table, truncate } from "./shared/format.js"
+import { inferTsType } from "./shared/infer_ts.js"
+import { buildNetworkTypeBlocks, endpointSlug, joinNetworkTypeBlocks } from "./shared/network_types.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import { parseJsonField } from "./shared/parse_json_field.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "network_detail"
 

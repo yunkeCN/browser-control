@@ -1,8 +1,8 @@
-import type * as ScreenshotType from "../schemas/actions/screenshot"
-import { artifactPointerBlock, writeBlobArtifact } from "./shared/artifact"
-import { renderError } from "./shared/error"
-import { bytes, joinSections, kv } from "./shared/format"
-import type { ArtifactFormat, RenderFn } from "./shared/types"
+import type * as ScreenshotType from "../schemas/actions/screenshot.js"
+import { artifactPointerBlock, writeBlobArtifact } from "./shared/artifact.js"
+import { renderError } from "./shared/error.js"
+import { bytes, joinSections, kv } from "./shared/format.js"
+import type { ArtifactFormat, RenderFn } from "./shared/types.js"
 
 const METHOD = "screenshot"
 

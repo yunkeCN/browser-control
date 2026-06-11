@@ -1,4 +1,4 @@
-import type { SnapshotNode } from "./common"
+import type { SnapshotNode } from "./common/index.js"
 
 /** 等待条件参数（三选一：等待文本出现、文本消失、固定时间） */
 export type WaitForArgs = {

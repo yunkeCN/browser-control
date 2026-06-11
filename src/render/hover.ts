@@ -1,9 +1,9 @@
-import type * as HoverType from "../schemas/actions/hover"
-import { renderError } from "./shared/error"
-import { joinSections } from "./shared/format"
-import { renderObservation } from "./shared/observation"
-import { RENDER_DEFAULTS } from "./shared/options"
-import type { RenderFn } from "./shared/types"
+import type * as HoverType from "../schemas/actions/hover.js"
+import { renderError } from "./shared/error.js"
+import { joinSections } from "./shared/format.js"
+import { renderObservation } from "./shared/observation.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "hover"
 

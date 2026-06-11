@@ -5,7 +5,7 @@ import {
   normalizeRef,
   normalizeRefForOutput,
   parseAriaSnapshot,
-} from "./snapshot"
+} from "./snapshot.js"
 
 describe("snapshot helpers", () => {
   test("parses Playwright AI aria snapshot refs, states and boxes", () => {

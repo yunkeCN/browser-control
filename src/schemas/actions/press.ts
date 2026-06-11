@@ -1,4 +1,4 @@
-import type { ElementInfo, FullObservation } from "./common";
+import type { ElementInfo, FullObservation } from "./common/index.js";
 
 export type PressArgs = {
   /** 元素引用（@e 格式）*/

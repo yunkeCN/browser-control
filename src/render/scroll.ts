@@ -1,9 +1,9 @@
-import type * as ScrollType from "../schemas/actions/scroll"
-import { renderError } from "./shared/error"
-import { joinSections, kv } from "./shared/format"
-import { renderObservation } from "./shared/observation"
-import { RENDER_DEFAULTS } from "./shared/options"
-import type { RenderFn } from "./shared/types"
+import type * as ScrollType from "../schemas/actions/scroll.js"
+import { renderError } from "./shared/error.js"
+import { joinSections, kv } from "./shared/format.js"
+import { renderObservation } from "./shared/observation.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "scroll"
 

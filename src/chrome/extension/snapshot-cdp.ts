@@ -9,15 +9,15 @@
  * 不再依赖页面侧的 WeakMap 状态。
  */
 
-import type { SnapshotNode } from "../../schemas/actions/common"
-import type { SnapshotArgs, SnapshotResult } from "../../schemas/actions/snapshot"
+import type { SnapshotNode } from "../../schemas/actions/common/index.js"
+import type { SnapshotArgs, SnapshotResult } from "../../schemas/actions/snapshot.js"
 import {
   countSnapshotTexts,
   filterSnapshotTree,
   roleToTag,
-} from "../../shared/snapshot-tree"
-import type { CdpSession } from "./cdp-transport"
-import { controllerError } from "./errors"
+} from "../../shared/snapshot-tree.js"
+import type { CdpSession } from "./cdp-transport.js"
+import { controllerError } from "./errors.js"
 
 // ---------------------------------------------------------------------------
 // CDP payload 类型(只声明用到的字段)

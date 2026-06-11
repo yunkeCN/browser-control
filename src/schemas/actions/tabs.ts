@@ -1,4 +1,4 @@
-import type { TabInfo } from "./common";
+import type { TabInfo } from "./common/index.js";
 
 export type TabsArgs = {
   /** 操作类型  */

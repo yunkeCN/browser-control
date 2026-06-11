@@ -4,9 +4,9 @@ import path from "node:path"
 import { chromium } from "playwright"
 
 import index from "./index.html"
-import type BrowserController from "../schemas/controller"
-import { createPlaywrightBrowserController } from "../playwright"
-import { ChromeBrowserController, ChromeControllerError, chromeControllerError } from "../chrome"
+import type BrowserController from "../schemas/controller.js"
+import { PlaywrightBrowserController } from "../playwright/index.js"
+import { ChromeBrowserController, ChromeControllerError, chromeControllerError } from "../chrome/index.js"
 import type {
   WsBridge,
   ChromeControllerMethod,
@@ -16,8 +16,8 @@ import type {
   ChromeControllerRequest,
   ControllerArgs,
   ControllerResult,
-} from "../chrome"
-import { renderers } from "../render"
+} from "../chrome/index.js"
+import { renderers } from "../render/index.js"
 
 // ============================================================
 // WebSocket 桥接 — 原 src/chrome/ws-controller.ts 实现移入此处，
@@ -353,7 +353,7 @@ async function getPlaywright(): Promise<BrowserController> {
       await Bun.write(storageStatePath, JSON.stringify({ cookies: [], origins: [] }))
     }
     const context = await browser.newContext({ storageState: path.join(process.cwd(), "storage-state.json") })
-    playwright = createPlaywrightBrowserController(context)
+    playwright = new PlaywrightBrowserController(context)
   }
   return playwright
 }

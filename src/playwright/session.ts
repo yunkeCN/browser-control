@@ -4,10 +4,10 @@ import path from "node:path"
 
 import type { BrowserContext, Dialog, Page } from "playwright"
 
-import type { TabInfo } from "../schemas/actions/common"
-import { controllerError } from "../schemas/errors"
-import { NetworkRecorder } from "./network"
-import { normalizeSessionName } from "./validation"
+import type { TabInfo } from "../schemas/actions/common/index.js"
+import { controllerError } from "../schemas/errors.js"
+import { NetworkRecorder } from "./network.js"
+import { normalizeSessionName } from "./validation.js"
 
 export type BrowserSession = {
   name: string

@@ -1,4 +1,4 @@
-import type { SnapshotNode } from './common'
+import type { SnapshotNode } from './common/index.js'
 
 export type SnapshotArgs = {
   /** 目标标签页 ID（默认使用当前活跃标签页） */

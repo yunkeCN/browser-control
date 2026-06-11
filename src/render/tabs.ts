@@ -1,8 +1,8 @@
-import type * as TabsType from "../schemas/actions/tabs"
-import { renderError } from "./shared/error"
-import { joinSections } from "./shared/format"
-import { renderTabInfo, renderTabList } from "./shared/tab"
-import type { RenderFn } from "./shared/types"
+import type * as TabsType from "../schemas/actions/tabs.js"
+import { renderError } from "./shared/error.js"
+import { joinSections } from "./shared/format.js"
+import { renderTabInfo, renderTabList } from "./shared/tab.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "tabs"
 

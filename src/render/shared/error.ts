@@ -1,7 +1,7 @@
-import { writeJsonArtifact, writeTextArtifact, artifactPointerBlock } from "./artifact"
-import { codeFence, joinSections, kv, truncate } from "./format"
-import { inferTsType } from "./infer_ts"
-import { BrowserControllerError } from "../../schemas/errors"
+import { writeJsonArtifact, writeTextArtifact, artifactPointerBlock } from "./artifact.js"
+import { codeFence, joinSections, kv, truncate } from "./format.js"
+import { inferTsType } from "./infer_ts.js"
+import { BrowserControllerError } from "../../schemas/errors.js"
 
 /**
  * 渲染 BrowserController 抛出的错误，统一格式。

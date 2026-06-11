@@ -1,11 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 
-import { bytes } from "./format"
-import { artifactFilename } from "./paths"
-import { SCHEMA_STRINGS } from "./schema_strings"
-import type { SchemaName } from "./schema_strings"
-import type { ArtifactFormat, ArtifactWriteResult } from "./types"
+import { bytes } from "./format.js"
+import { artifactFilename } from "./paths.js"
+import { SCHEMA_STRINGS } from "./schema_strings.js"
+import type { SchemaName } from "./schema_strings.js"
+import type { ArtifactFormat, ArtifactWriteResult } from "./types.js"
 
 /**
  * 唯一 import `node:fs/promises` 的模块。

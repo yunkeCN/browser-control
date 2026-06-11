@@ -1,10 +1,10 @@
-import type BrowserController from "../schemas/controller"
+import type BrowserController from "../schemas/controller.js"
 import type {
   WsBridge,
   ChromeControllerMethod,
   ControllerArgs,
   ControllerResult,
-} from "./protocol"
+} from "./protocol.js"
 
 /**
  * Chrome 插件版 BrowserController。

@@ -1,4 +1,4 @@
-import type { CdpSession } from "./cdp-transport"
+import type { CdpSession } from "./cdp-transport.js"
 
 // ---------------------------------------------------------------------------
 // Types

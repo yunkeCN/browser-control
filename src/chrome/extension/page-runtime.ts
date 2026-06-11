@@ -1,6 +1,6 @@
-import type { ClickTextByXyArgs } from "../../schemas/actions/click"
-import type { EvaluateArgs } from "../../schemas/actions/evaluate"
-import type { FillFormArgs, UploadFileArgs } from "../../schemas/actions/form"
+import type { ClickTextByXyArgs } from "../../schemas/actions/click.js"
+import type { EvaluateArgs } from "../../schemas/actions/evaluate.js"
+import type { FillFormArgs, UploadFileArgs } from "../../schemas/actions/form.js"
 
 export type PageCommand =
   | { name: "get_text"; args: { target?: string; element?: string } }

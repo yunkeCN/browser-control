@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 import { CheckCircle2, XCircle, Clock, Inbox, Code2, Sparkles } from "lucide-react"
 
-import type { InvokeResponse } from "../lib/api"
-import { Badge } from "./ui/badge"
-import { JsonViewer } from "./JsonViewer"
-import { Segmented } from "./ui/segmented"
-import { AiMarkdownView } from "./AiMarkdownView"
-import { cn } from "../lib/utils"
+import type { InvokeResponse } from "../lib/api.js"
+import { Badge } from "./ui/badge.js"
+import { JsonViewer } from "./JsonViewer.js"
+import { Segmented } from "./ui/segmented.js"
+import { AiMarkdownView } from "./AiMarkdownView.js"
+import { cn } from "../lib/utils.js"
 
 export interface RunRecord {
   id: number

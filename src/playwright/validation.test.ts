@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { BrowserControllerError } from "../schemas/errors"
-import { parseObsSeconds, parseTabId } from "./validation"
+import { BrowserControllerError } from "../schemas/errors.js"
+import { parseObsSeconds, parseTabId } from "./validation.js"
 
 describe("validation helpers", () => {
   test("parses tab id from strings and numbers", () => {

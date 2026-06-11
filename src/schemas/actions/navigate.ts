@@ -1,4 +1,4 @@
-import type { SnapshotNode } from "./common";
+import type { SnapshotNode } from "./common/index.js";
 
 /** 导航参数 */
 export type NavigateArgs = {

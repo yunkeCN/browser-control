@@ -8,9 +8,9 @@
  * 算法对齐 mt-cli src/utils/code.ts 的 parseRequsetToTsCode。
  */
 
-import type * as NetworkType from "../../schemas/actions/network"
-import { inferTypeAlias } from "./infer_ts"
-import { parseJsonField } from "./parse_json_field"
+import type * as NetworkType from "../../schemas/actions/network.js"
+import { inferTypeAlias } from "./infer_ts.js"
+import { parseJsonField } from "./parse_json_field.js"
 
 export interface NetworkTypeBlocks {
   headerCode: string

@@ -1,10 +1,10 @@
 import type { Page } from "playwright"
 
-import type { FullObservation, TabInfo } from "../schemas/actions/common"
-import { diffAriaTrees, isAriaTreeStable } from "../shared/aria-diff"
-import type { NetworkRecorder } from "./network"
-import { type SnapshotCapture, type SnapshotFilter, captureSnapshot } from "./snapshot"
-import { parseObsSeconds } from "./validation"
+import type { FullObservation, TabInfo } from "../schemas/actions/common/index.js"
+import { diffAriaTrees, isAriaTreeStable } from "../shared/aria-diff.js"
+import type { NetworkRecorder } from "./network.js"
+import { type SnapshotCapture, type SnapshotFilter, captureSnapshot } from "./snapshot.js"
+import { parseObsSeconds } from "./validation.js"
 
 /**
  * 稳定性轮询参数：在正式 after 快照之前，连续拍 N 次直到两次相同。

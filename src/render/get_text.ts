@@ -1,9 +1,9 @@
-import type * as SnapshotType from "../schemas/actions/snapshot"
-import { artifactPointerBlock, writeTextArtifact } from "./shared/artifact"
-import { renderError } from "./shared/error"
-import { codeFence, joinSections, kv, truncate } from "./shared/format"
-import { RENDER_DEFAULTS } from "./shared/options"
-import type { RenderFn } from "./shared/types"
+import type * as SnapshotType from "../schemas/actions/snapshot.js"
+import { artifactPointerBlock, writeTextArtifact } from "./shared/artifact.js"
+import { renderError } from "./shared/error.js"
+import { codeFence, joinSections, kv, truncate } from "./shared/format.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "get_text"
 

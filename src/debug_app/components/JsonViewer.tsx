@@ -2,7 +2,7 @@ import { useMemo, useState, memo } from "react"
 import JsonView from "@uiw/react-json-view"
 import { vscodeTheme } from "@uiw/react-json-view/vscode"
 import { ChevronsDownUp, ChevronsUpDown, Copy, Check } from "lucide-react"
-import { Button } from "./ui/button"
+import { Button } from "./ui/button.js"
 
 // Override the vscode theme background/border so it blends into our panels.
 const theme = {

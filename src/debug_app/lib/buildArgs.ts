@@ -1,4 +1,4 @@
-import type { Command, Field } from "./commands"
+import type { Command, Field } from "./commands.js"
 
 export type FormState = Record<string, string | boolean>
 

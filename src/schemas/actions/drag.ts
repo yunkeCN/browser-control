@@ -1,4 +1,4 @@
-import type { BaseObservation, ElementInfo } from "./common";
+import type { BaseObservation, ElementInfo } from "./common/index.js";
 
 export type DragArgs = {
   startX: number;

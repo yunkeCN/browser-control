@@ -1,27 +1,35 @@
 {
   "name": "@yunke/browser-control",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Browser control schemas and controllers for Playwright and Chrome extension runtimes.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
-  "types": "./dist/types/index.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/types/index.d.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./schemas": {
-      "types": "./dist/types/src/schemas/index.d.ts",
+      "types": "./dist/src/schemas/index.d.ts",
       "import": "./dist/src/schemas/index.js"
     },
     "./playwright": {
-      "types": "./dist/types/src/playwright/index.d.ts",
+      "types": "./dist/src/playwright/index.d.ts",
       "import": "./dist/src/playwright/index.js"
     },
     "./chrome": {
-      "types": "./dist/types/src/chrome/index.d.ts",
+      "types": "./dist/src/chrome/index.d.ts",
       "import": "./dist/src/chrome/index.js"
+    },
+    "./render": {
+      "types": "./dist/src/render/index.d.ts",
+      "import": "./dist/src/render/index.js"
+    },
+    "./tools/definition": {
+      "types": "./dist/src/tools/definition.d.ts",
+      "import": "./dist/src/tools/definition.js"
     },
     "./package.json": "./package.json"
   },
@@ -41,10 +49,10 @@
     "test": "bun test src",
     "test:integration": "BROWSER_CONTROL_REAL_TEST=1 bun test tests/integration",
     "clean": "rm -rf ./dist ./.static",
-    "build:lib": "bun run scripts/build-lib.ts",
-    "build:types": "tsc -p tsconfig.build.json",
+    "build:lib": "tsc",
     "build:extension": "bun run scripts/build-extension.ts",
-    "build": "bun run clean && bun run build:lib && bun run build:types && bun run build:extension",
+    "build": "bun run clean && bun run build:lib",
+    "build:all": "bun run clean && bun run build:lib && bun run build:extension",
     "pack:dry-run": "npm pack --dry-run",
     "prepack": "bun run build",
     "preupload": "bun run clean && bun run build:extension",
@@ -74,11 +82,11 @@
     "svelte": "^5.56.3",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4.3.0",
-    "typescript": "^5",
     "vite": "^8.0.16"
   },
   "dependencies": {
     "playwright": "^1.60.0",
-    "typebox": "^1.2.2"
+    "typebox": "^1.2.2",
+    "typescript": "^5"
   }
 }

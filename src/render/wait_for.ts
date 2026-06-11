@@ -1,8 +1,8 @@
-import type * as WaitType from "../schemas/actions/wait"
-import { renderError } from "./shared/error"
-import { joinSections, kv, ms } from "./shared/format"
-import { renderSnapshotTree } from "./shared/snapshot_tree"
-import type { RenderFn } from "./shared/types"
+import type * as WaitType from "../schemas/actions/wait.js"
+import { renderError } from "./shared/error.js"
+import { joinSections, kv, ms } from "./shared/format.js"
+import { renderSnapshotTree } from "./shared/snapshot_tree.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "wait_for"
 

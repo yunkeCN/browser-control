@@ -1,10 +1,10 @@
-import type * as DragType from "../schemas/actions/drag"
-import { renderElementInfo } from "./shared/element"
-import { renderError } from "./shared/error"
-import { joinSections } from "./shared/format"
-import { renderObservation } from "./shared/observation"
-import { RENDER_DEFAULTS } from "./shared/options"
-import type { RenderFn } from "./shared/types"
+import type * as DragType from "../schemas/actions/drag.js"
+import { renderElementInfo } from "./shared/element.js"
+import { renderError } from "./shared/error.js"
+import { joinSections } from "./shared/format.js"
+import { renderObservation } from "./shared/observation.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "drag"
 

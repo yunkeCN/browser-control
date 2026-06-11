@@ -1,11 +1,11 @@
 export {
   ChromeBrowserController,
-} from "./controller"
+} from "./controller.js"
 export {
   ChromeControllerError,
   chromeControllerError,
   type ChromeControllerErrorCode,
-} from "./errors"
+} from "./errors.js"
 export type {
   WsBridge,
   ControllerArgs,
@@ -19,4 +19,4 @@ export type {
   ChromeControllerPluginInfo,
   ChromeControllerRequest,
   ChromeControllerResultMessage,
-} from "./protocol"
+} from "./protocol.js"

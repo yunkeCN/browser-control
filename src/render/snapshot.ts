@@ -1,8 +1,8 @@
-import type * as SnapshotType from "../schemas/actions/snapshot"
-import { renderError } from "./shared/error"
-import { joinSections, kv } from "./shared/format"
-import { renderSnapshotTree, summarizeTree } from "./shared/snapshot_tree"
-import type { RenderFn } from "./shared/types"
+import type * as SnapshotType from "../schemas/actions/snapshot.js"
+import { renderError } from "./shared/error.js"
+import { joinSections, kv } from "./shared/format.js"
+import { renderSnapshotTree, summarizeTree } from "./shared/snapshot_tree.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "snapshot"
 

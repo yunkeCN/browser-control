@@ -3,38 +3,38 @@ import path from "node:path"
 
 import type { BrowserContext, ConsoleMessage, Locator, Page } from "playwright"
 
-import type { ElementInfo, TabInfo } from "../schemas/actions/common"
-import type {  PlaywrightController } from "../schemas/controller"
-import type * as ClickType from "../schemas/actions/click"
-import type * as CookiesType from "../schemas/actions/cookies"
-import type * as DialogType from "../schemas/actions/dialog"
-import type * as DownloadType from "../schemas/actions/download"
-import type * as DragType from "../schemas/actions/drag"
-import type * as EvaluateType from "../schemas/actions/evaluate"
-import type * as FormType from "../schemas/actions/form"
-import type * as HoverType from "../schemas/actions/hover"
-import type * as NavigateType from "../schemas/actions/navigate"
-import type * as NetworkType from "../schemas/actions/network"
-import type * as PressType from "../schemas/actions/press"
-import type * as RunCodeUnsafeType from "../schemas/actions/run_code_unsafe"
-import type * as ScrollType from "../schemas/actions/scroll"
-import type * as ScreenshotType from "../schemas/actions/screenshot"
-import type * as SessionType from "../schemas/actions/session"
-import type * as SnapshotType from "../schemas/actions/snapshot"
-import type * as TabsType from "../schemas/actions/tabs"
-import type * as TypeType from "../schemas/actions/type"
-import type * as WaitType from "../schemas/actions/wait"
-import { controllerError, toControllerError } from "../schemas/errors"
+import type { ElementInfo, TabInfo } from "../schemas/actions/common/index.js"
+import type {  PlaywrightController } from "../schemas/controller.js"
+import type * as ClickType from "../schemas/actions/click.js"
+import type * as CookiesType from "../schemas/actions/cookies.js"
+import type * as DialogType from "../schemas/actions/dialog.js"
+import type * as DownloadType from "../schemas/actions/download.js"
+import type * as DragType from "../schemas/actions/drag.js"
+import type * as EvaluateType from "../schemas/actions/evaluate.js"
+import type * as FormType from "../schemas/actions/form.js"
+import type * as HoverType from "../schemas/actions/hover.js"
+import type * as NavigateType from "../schemas/actions/navigate.js"
+import type * as NetworkType from "../schemas/actions/network.js"
+import type * as PressType from "../schemas/actions/press.js"
+import type * as RunCodeUnsafeType from "../schemas/actions/run_code_unsafe.js"
+import type * as ScrollType from "../schemas/actions/scroll.js"
+import type * as ScreenshotType from "../schemas/actions/screenshot.js"
+import type * as SessionType from "../schemas/actions/session.js"
+import type * as SnapshotType from "../schemas/actions/snapshot.js"
+import type * as TabsType from "../schemas/actions/tabs.js"
+import type * as TypeType from "../schemas/actions/type.js"
+import type * as WaitType from "../schemas/actions/wait.js"
+import { controllerError, toControllerError } from "../schemas/errors.js"
 import {
   escapeRegExp,
   getActiveElementInfo,
   getElementInfo,
   getElementInfoAtPoint,
   resolveLocator,
-} from "./locator"
-import { observeAction } from "./observer"
-import { captureSnapshot } from "./snapshot"
-import { type BrowserSession, SessionManager } from "./session"
+} from "./locator.js"
+import { observeAction } from "./observer.js"
+import { captureSnapshot } from "./snapshot.js"
+import { type BrowserSession, SessionManager } from "./session.js"
 import {
   normalizeSessionName,
   parseTabId,
@@ -63,7 +63,7 @@ import {
   validateType,
   validateUploadFile,
   validateWaitFor,
-} from "./validation"
+} from "./validation.js"
 
 
 function domToMarkdown(root: Element): string {

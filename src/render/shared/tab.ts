@@ -1,6 +1,6 @@
-import type { TabInfo } from "../../schemas/actions/common"
-import { writeJsonArtifact, artifactPointerBlock } from "./artifact"
-import { truncate } from "./format"
+import type { TabInfo } from "../../schemas/actions/common/index.js"
+import { writeJsonArtifact, artifactPointerBlock } from "./artifact.js"
+import { truncate } from "./format.js"
 
 const DEFAULT_INLINE_LIMIT = 15
 const DEFAULT_PREVIEW_LIMIT = 10

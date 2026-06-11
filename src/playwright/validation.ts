@@ -27,4 +27,4 @@ export {
   validateType,
   validateUploadFile,
   validateWaitFor,
-} from "../schemas/validation"
+} from "../schemas/validation.js"

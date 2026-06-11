@@ -1,4 +1,4 @@
-import type { BaseObservation } from "./common";
+import type { BaseObservation } from "./common/index.js";
 
 export type ScrollArgs = {
   deltaX?: number;

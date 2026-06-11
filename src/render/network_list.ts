@@ -1,9 +1,9 @@
-import type * as NetworkType from "../schemas/actions/network"
-import { artifactPointerBlock, writeJsonArtifact } from "./shared/artifact"
-import { renderError } from "./shared/error"
-import { bytes, joinSections, table, truncate } from "./shared/format"
-import { RENDER_DEFAULTS } from "./shared/options"
-import type { RenderFn } from "./shared/types"
+import type * as NetworkType from "../schemas/actions/network.js"
+import { artifactPointerBlock, writeJsonArtifact } from "./shared/artifact.js"
+import { renderError } from "./shared/error.js"
+import { bytes, joinSections, table, truncate } from "./shared/format.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "network_list"
 

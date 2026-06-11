@@ -1,11 +1,11 @@
-import type * as EvaluateType from "../schemas/actions/evaluate"
-import { artifactPointerBlock, writeJsonArtifact, writeTextArtifact } from "./shared/artifact"
-import { renderError } from "./shared/error"
-import { codeFence, joinSections, truncate } from "./shared/format"
-import { inferTsType } from "./shared/infer_ts"
-import { RENDER_DEFAULTS } from "./shared/options"
-import { parseJsonField } from "./shared/parse_json_field"
-import type { RenderFn } from "./shared/types"
+import type * as EvaluateType from "../schemas/actions/evaluate.js"
+import { artifactPointerBlock, writeJsonArtifact, writeTextArtifact } from "./shared/artifact.js"
+import { renderError } from "./shared/error.js"
+import { codeFence, joinSections, truncate } from "./shared/format.js"
+import { inferTsType } from "./shared/infer_ts.js"
+import { RENDER_DEFAULTS } from "./shared/options.js"
+import { parseJsonField } from "./shared/parse_json_field.js"
+import type { RenderFn } from "./shared/types.js"
 
 /**
  * `{ result: string; consoleMessages: string[] }` 形状的 result 共享渲染逻辑。

@@ -1,6 +1,6 @@
-import type * as SessionType from "../schemas/actions/session"
-import { renderError } from "./shared/error"
-import type { RenderFn } from "./shared/types"
+import type * as SessionType from "../schemas/actions/session.js"
+import { renderError } from "./shared/error.js"
+import type { RenderFn } from "./shared/types.js"
 
 const METHOD = "close_session"
 

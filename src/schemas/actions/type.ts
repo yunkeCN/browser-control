@@ -1,4 +1,4 @@
-import type { BaseObservation, ElementInfo } from "./common";
+import type { BaseObservation, ElementInfo } from "./common/index.js";
 
 export type TypeArgs = {
   /** 元素引用（@e 格式）*/

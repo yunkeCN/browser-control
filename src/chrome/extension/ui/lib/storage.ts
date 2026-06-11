@@ -12,8 +12,8 @@ import {
   type TaskTypeConfig,
   normalizeEndpoint,
   normalizeHostAccessMode,
-} from "./constants"
-import { normalizePatternsText } from "./host-access"
+} from "./constants.js"
+import { normalizePatternsText } from "./host-access.js"
 
 export interface UiSettings {
   endpoint: string

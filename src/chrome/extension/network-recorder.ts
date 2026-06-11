@@ -1,6 +1,6 @@
-import type { NetworkDetailResult, NetworkListArgs, NetworkListItem, NetworkListResult } from "../../schemas/actions/network"
-import type { CdpSession } from "./cdp-transport"
-import { controllerError } from "./errors"
+import type { NetworkDetailResult, NetworkListArgs, NetworkListItem, NetworkListResult } from "../../schemas/actions/network.js"
+import type { CdpSession } from "./cdp-transport.js"
+import { controllerError } from "./errors.js"
 
 // ---------------------------------------------------------------------------
 // Internal record

@@ -1,4 +1,4 @@
-import type { DomDiffObservation, TabInfo } from "./common";
+import type { DomDiffObservation, TabInfo } from "./common/index.js";
 
 export type HandleDialogArgs = {
   accept: boolean;
