@@ -19,6 +19,7 @@ publish-extension:
         - manifest.json
         - scripts/build-extension.ts
         - src/chrome/extension/**/*
+        - site/**/*
       when: on_success
     - when: never
 
