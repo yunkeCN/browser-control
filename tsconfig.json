@@ -34,7 +34,6 @@
     "dist",
     "scripts",
     "src/**/*.test.ts",
-    "src/debug_app",
     "src/chrome/extension/ui",
     "tests"
   ]
