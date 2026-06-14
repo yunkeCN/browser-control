@@ -112,7 +112,8 @@ chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => 
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || typeof msg !== "object") return false
-  const type = (msg as { type?: string }).type
+  const message = msg as { type?: string; action?: string; payload?: unknown }
+  const type = message.type
   if (type === "bc.status") {
     shouldAutoConnect()
       .then((autoConnect) => sendResponse({ connected: !!client?.connected, autoConnect }))
@@ -124,6 +125,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       .then(() => sendResponse({ ok: true }))
       .catch((err) => sendResponse({ ok: false, error: String(err) }))
     return true // async
+  }
+  if (type === "bc.task") {
+    if (!client?.connected) {
+      sendResponse({ ok: false, message: "WebSocket 未连接" })
+      return false
+    }
+    if (!message.action) {
+      sendResponse({ ok: false, message: "任务 action 不能为空" })
+      return false
+    }
+    client.sendExtensionMessage(message.action, message.payload)
+      .then((response) => sendResponse(response))
+      .catch((err) => sendResponse({ ok: false, message: String(err) }))
+    return true
   }
   return false
 })

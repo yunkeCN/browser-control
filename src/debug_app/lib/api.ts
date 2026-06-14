@@ -18,7 +18,18 @@ export function artifactUrl(absPath: string): string {
 
 export interface StatusResponse {
   playwright: { ready: boolean }
-  extension: { connected: boolean; endpoint: string; plugin?: { name?: string; version?: string } }
+  extension: {
+    connected: boolean
+    endpoint: string
+    clients: Array<{
+      clientId: string
+      name?: string
+      version?: string
+      connectedAt: number
+      lastSeenAt: number
+      connected: boolean
+    }>
+  }
 }
 
 export async function invoke(

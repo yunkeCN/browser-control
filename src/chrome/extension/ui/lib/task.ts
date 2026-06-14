@@ -28,24 +28,6 @@ export interface TaskApiResponse {
   message: string
 }
 
-export async function readTaskApiResponse(response: Response): Promise<TaskApiResponse> {
-  const text = await response.text().catch(() => "")
-  const parsed = parseJsonObject(text)
-  if (typeof parsed?.ok === "boolean") {
-    return {
-      ok: parsed.ok,
-      message: typeof parsed.message === "string" ? parsed.message : "",
-    }
-  }
-  if (!response.ok) {
-    return {
-      ok: false,
-      message: text.trim() || `${response.status} ${response.statusText}`.trim(),
-    }
-  }
-  return { ok: true, message: "" }
-}
-
 export function generateTaskId(): string {
   const t = Date.now().toString(36)
   const r = Math.random().toString(36).slice(2, 10)
@@ -82,21 +64,6 @@ export function createSyncCookiesPayload(
     cookies: storage.cookies,
     local_storage: storage.localStorage,
   }
-}
-
-export function httpOrigin(endpoint: string): string {
-  let url = endpoint.trim()
-  if (url.startsWith("ws://")) url = `http://${url.slice(5)}`
-  else if (url.startsWith("wss://")) url = `https://${url.slice(6)}`
-  const parsed = new URL(url)
-  return `${parsed.protocol}//${parsed.host}`
-}
-
-export function authHeaders(authKey: string, clientId: string): Record<string, string> {
-  const headers: Record<string, string> = {}
-  if (authKey) headers.Authorization = `Bearer ${authKey}`
-  if (clientId) headers["X-Client-Id"] = clientId
-  return headers
 }
 
 export function getUrlHost(url: string | undefined): string {
@@ -137,15 +104,4 @@ export async function readPageStorage(tabId: number, url: string): Promise<PageS
   }
 
   return { cookies: cookiesMap, localStorage: localStorageMap }
-}
-
-function parseJsonObject(text: string): Record<string, unknown> | undefined {
-  if (!text.trim()) return undefined
-  try {
-    const value = JSON.parse(text) as unknown
-    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
-    return value as Record<string, unknown>
-  } catch {
-    return undefined
-  }
 }

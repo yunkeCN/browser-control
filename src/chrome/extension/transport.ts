@@ -1,12 +1,24 @@
-import type { ChromeControllerHelloMessage, ChromeControllerMethod, ChromeControllerRequest } from "../protocol.js"
+import type {
+  ChromeControllerExtensionMessage,
+  ChromeControllerHelloMessage,
+  ChromeControllerMethod,
+  ChromeControllerRequest,
+} from "../protocol.js"
 import { ChromeExtensionBrowserController } from "./controller.js"
 import { type ChromeApi, getChromeApi } from "./chrome-api.js"
 import { toErrorPayload } from "./errors.js"
 import { errorMessage, isChromeControllerRequest, resultMessage } from "./messages.js"
 
+export type ChromeExtensionMessageResponse = {
+  ok: boolean
+  message?: string
+  payload?: unknown
+}
+
 export type ChromeExtensionProtocolClientOptions = {
   endpoint?: string
   reconnectMs?: number
+  messageTimeoutMs?: number
   name?: string
   version?: string
   chromeApi?: ChromeApi
@@ -15,8 +27,14 @@ export type ChromeExtensionProtocolClientOptions = {
 
 const defaultEndpoint = "ws://127.0.0.1:5173/browser-control"
 const defaultReconnectMs = 1000
+const defaultMessageTimeoutMs = 30000
 const keepAliveName = "bc-keepalive"
 const keepAliveMinutes = 0.33 // ~20 seconds — keeps SW alive between the ~30s idle kill
+
+type PendingExtensionMessage = {
+  resolve: (value: ChromeExtensionMessageResponse) => void
+  timeout: ReturnType<typeof setTimeout>
+}
 
 export class ChromeExtensionProtocolClient {
   private socket?: WebSocket
@@ -25,11 +43,14 @@ export class ChromeExtensionProtocolClient {
   private controller: ChromeExtensionBrowserController
   private baseEndpoint: string
   private reconnectMs: number
+  private messageTimeoutMs: number
   private name: string
   private version: string
   private chrome: ChromeApi
   private authKey: string = ""
   private clientId: string = ""
+  private messageSeq = 1
+  private pendingMessages = new Map<string, PendingExtensionMessage>()
 
   constructor(options: ChromeExtensionProtocolClientOptions = {}) {
     const chromeApi = options.chromeApi ?? getChromeApi()
@@ -37,6 +58,7 @@ export class ChromeExtensionProtocolClient {
     this.controller = options.controller ?? new ChromeExtensionBrowserController(chromeApi)
     this.baseEndpoint = options.endpoint ?? defaultEndpoint
     this.reconnectMs = options.reconnectMs ?? defaultReconnectMs
+    this.messageTimeoutMs = options.messageTimeoutMs ?? defaultMessageTimeoutMs
     this.name = options.name ?? "browser-control-chrome-extension"
     this.version = options.version ?? "0.2.0"
     this.loadStorageValues()
@@ -76,12 +98,45 @@ export class ChromeExtensionProtocolClient {
     this.stopKeepAlive()
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = undefined
+    this.rejectPendingMessages(new Error("extension stopped"))
     this.socket?.close(1000, "extension stopped")
     this.socket = undefined
   }
 
   get connected(): boolean {
     return this.socket?.readyState === WebSocket.OPEN
+  }
+
+  sendExtensionMessage(action: string, payload: unknown): Promise<ChromeExtensionMessageResponse> {
+    const socket = this.socket
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.resolve({ ok: false, message: "WebSocket 未连接" })
+    }
+
+    const id = `msg-${this.messageSeq++}`
+    const message: ChromeControllerExtensionMessage = {
+      type: "browser-control.message",
+      id,
+      action,
+      payload,
+    }
+
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        this.pendingMessages.delete(id)
+        resolve({ ok: false, message: "任务消息等待服务端响应超时" })
+      }, this.messageTimeoutMs)
+
+      this.pendingMessages.set(id, { resolve, timeout })
+
+      try {
+        socket.send(JSON.stringify(message))
+      } catch (error) {
+        clearTimeout(timeout)
+        this.pendingMessages.delete(id)
+        resolve({ ok: false, message: error instanceof Error ? error.message : String(error) })
+      }
+    })
   }
 
   // ------------------------------------------------------------------
@@ -157,6 +212,7 @@ export class ChromeExtensionProtocolClient {
     socket.onclose = () => {
       if (this.socket !== socket) return
       this.socket = undefined
+      this.rejectPendingMessages(new Error("WebSocket 已断开"))
       this.scheduleReconnect()
     }
 
@@ -178,24 +234,33 @@ export class ChromeExtensionProtocolClient {
     let parsed: unknown
     try {
       parsed = JSON.parse(await messageToString(data))
-    } catch (error) {
-      this.send(errorMessage("unknown", {
-        code: "CHROME_EXTENSION_PROTOCOL_ERROR",
-        message: "Controller request was not valid JSON",
-        details: error instanceof Error ? error.message : String(error),
-      }, this.clientId))
+    } catch {
+      return
+    }
+
+    if (isExtensionMessageResponse(parsed)) {
+      this.handleExtensionMessageResponse(parsed)
       return
     }
 
     if (!isChromeControllerRequest(parsed)) {
-      this.send(errorMessage("unknown", {
-        code: "CHROME_EXTENSION_PROTOCOL_ERROR",
-        message: "Controller request did not match browser-control.request",
-      }, this.clientId))
       return
     }
 
     await this.dispatch(parsed)
+  }
+
+  private handleExtensionMessageResponse(message: ChromeExtensionMessageResponse & { id: string }): void {
+    const pending = this.pendingMessages.get(message.id)
+    if (!pending) return
+
+    clearTimeout(pending.timeout)
+    this.pendingMessages.delete(message.id)
+    pending.resolve({
+      ok: message.ok,
+      message: message.message,
+      payload: message.payload,
+    })
   }
 
   private async dispatch(request: ChromeControllerRequest): Promise<void> {
@@ -217,6 +282,22 @@ export class ChromeExtensionProtocolClient {
     if (!socket || socket.readyState !== WebSocket.OPEN) return
     socket.send(JSON.stringify(message))
   }
+
+  private rejectPendingMessages(error: Error): void {
+    for (const [id, pending] of this.pendingMessages.entries()) {
+      clearTimeout(pending.timeout)
+      pending.resolve({ ok: false, message: error.message })
+      this.pendingMessages.delete(id)
+    }
+  }
+}
+
+function isExtensionMessageResponse(value: unknown): value is ChromeExtensionMessageResponse & { id: string } {
+  if (!value || typeof value !== "object") return false
+  const message = value as Record<string, unknown>
+  return message.type === "browser-control.message"
+    && typeof message.id === "string"
+    && typeof message.ok === "boolean"
 }
 
 async function messageToString(data: unknown): Promise<string> {

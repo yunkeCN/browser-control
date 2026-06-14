@@ -1,5 +1,8 @@
 export {
-  ChromeBrowserController,
+  ChromeClientManager,
+} from "./manager.js"
+export type {
+  ChromeClientController,
 } from "./controller.js"
 export {
   ChromeControllerError,
@@ -7,7 +10,15 @@ export {
   type ChromeControllerErrorCode,
 } from "./errors.js"
 export type {
-  WsBridge,
+  AttachChromeClientOptions,
+  ChromeClientId,
+  ChromeClientInfo,
+  ChromeClientManagerOptions,
+  ChromeClientMetadata,
+  ChromeIncomingMessage,
+  ChromeTransportConnection,
+} from "./connection.js"
+export type {
   ControllerArgs,
   ControllerResult,
   ChromeControllerErrorMessage,
@@ -16,7 +27,6 @@ export type {
   ChromeControllerInboundMessage,
   ChromeControllerMethod,
   ChromeControllerOutboundMessage,
-  ChromeControllerPluginInfo,
   ChromeControllerRequest,
   ChromeControllerResultMessage,
 } from "./protocol.js"

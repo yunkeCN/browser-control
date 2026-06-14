@@ -25,13 +25,11 @@
   import { currentHostAccess, isHostAccessPolicyOpenAll } from "./lib/host-access"
   import { applyStorageChange, loadUiSettings, type UiSettings } from "./lib/storage"
   import {
-    authHeaders,
     createRunTaskPayload,
     createSyncCookiesPayload,
     getUrlHost,
-    httpOrigin,
     readPageStorage,
-    readTaskApiResponse,
+    type TaskApiResponse,
   } from "./lib/task"
 
   type StatusState = "connected" | "connecting" | "disconnected"
@@ -335,13 +333,7 @@
       }
 
       const payload = createRunTaskPayload(tab.url, selectedTaskType.name, taskName, taskDescription, background)
-      const resp = await fetch(`${httpOrigin(settings.endpoint)}/run_task`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders(settings.authKey, settings.clientId) },
-        body: JSON.stringify(payload),
-      })
-
-      const result = await readTaskApiResponse(resp)
+      const result = await sendTaskMessage("run_task", payload)
       if (!result.ok) {
         showStatus("error", result.message || "未知错误")
         return
@@ -368,13 +360,17 @@
     const storage = await readPageStorage(tab.id, tab.url)
     const payload = createSyncCookiesPayload(tab.url, limit, storage)
 
-    const resp = await fetch(`${httpOrigin(settings.endpoint)}/sync_cookies`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(settings.authKey, settings.clientId) },
-      body: JSON.stringify(payload),
-    })
+    return sendTaskMessage("sync_cookies", payload)
+  }
 
-    return readTaskApiResponse(resp)
+  async function sendTaskMessage(action: "run_task" | "sync_cookies", payload: unknown): Promise<TaskApiResponse> {
+    const response = await chrome.runtime.sendMessage({
+      type: "bc.task",
+      action,
+      payload,
+    }) as TaskApiResponse | undefined
+
+    return response ?? { ok: false, message: "服务端未返回任务响应" }
   }
 
   function showStatus(type: ToastType, message: string): void {

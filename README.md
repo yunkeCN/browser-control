@@ -15,7 +15,25 @@ import { PlaywrightBrowserController } from "@yunke/browser-control/playwright"
 ```
 
 ```ts
-import { ChromeBrowserController } from "@yunke/browser-control/chrome"
+import { ChromeClientManager } from "@yunke/browser-control/chrome"
+
+const clients = new ChromeClientManager({
+  async onExtensionMessage(message, context) {
+    if (message.action === "run_task") {
+      // Use context.client.clientId from the attached WebSocket,
+      // not a clientId supplied by the message payload.
+      await context.controller.snapshot({})
+      context.reply({ ok: true, message: "accepted" })
+    }
+  },
+})
+
+// ws 是实现 send(data: string) / close(...) 的 WebSocket-like 连接。
+clients.attach(ws, { clientId: "chrome-a" })
+clients.handleMessage(ws, message)
+
+const controller = clients.getController("chrome-a")
+await controller.navigate({ url: "https://example.com" })
 ```
 
 ```ts
@@ -28,15 +46,16 @@ import type { BrowserController } from "@yunke/browser-control/schemas"
 bun run build
 ```
 
-The build writes JavaScript bundles and declaration files to `dist/`, and also packages the Chrome extension:
+The build writes JavaScript bundles and declaration files to `dist/`. Extension and site artifacts are written outside the npm payload:
 
 - `dist/index.js`
 - `dist/src/schemas/index.js`
 - `dist/src/playwright/index.js`
 - `dist/src/chrome/index.js`
 - `dist/types/**`
-- `.static/chrome-extension/**`
-- `.static/browser-control.zip`
+- `~/Documents/chrome-extension/browser-control/v{version}/`
+- `.static/assets/browser-control.zip`
+- `.static/index.html`
 
 ## Publishing Check
 

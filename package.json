@@ -1,6 +1,6 @@
 {
   "name": "@yunke/browser-control",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Browser control schemas and controllers for Playwright and Chrome extension runtimes.",
   "type": "module",
   "main": "./dist/index.js",
@@ -50,13 +50,14 @@
     "test:integration": "BROWSER_CONTROL_REAL_TEST=1 bun test tests/integration",
     "clean": "rm -rf ./dist ./.static",
     "build:lib": "tsc",
+    "build:site": "vite build --config vite.site.config.ts",
     "build:extension": "bun run scripts/build-extension.ts",
-    "build": "bun run clean && bun run build:lib",
-    "build:all": "bun run clean && bun run build:lib && bun run build:extension",
-    "pack:dry-run": "npm pack --dry-run",
+    "build": "bun run clean && bun run build:lib && bun run build:extension && bun run build:site",
+    "site:dev": "vite --config vite.site.config.ts",
     "prepack": "bun run build",
-    "preupload": "bun run clean && bun run build:extension",
+    "preupload": "bun run build",
     "upload": "cp package.json .static/package.json &&  bunx yupload -d .static --name @ai-lab/browser-control",
+    "pack:dry-run": "npm pack --dry-run",
     "debug": "bun --hot src/debug_app/server.ts"
   },
   "devDependencies": {

@@ -6,323 +6,26 @@ import { chromium } from "playwright"
 import index from "./index.html"
 import type BrowserController from "../schemas/controller.js"
 import { PlaywrightBrowserController } from "../playwright/index.js"
-import { ChromeBrowserController, ChromeControllerError, chromeControllerError } from "../chrome/index.js"
-import type {
-  WsBridge,
-  ChromeControllerMethod,
-  ChromeControllerErrorPayload,
-  ChromeControllerInboundMessage,
-  ChromeControllerPluginInfo,
-  ChromeControllerRequest,
-  ControllerArgs,
-  ControllerResult,
-} from "../chrome/index.js"
+import { ChromeClientManager } from "../chrome/index.js"
 import { renderers } from "../render/index.js"
-
-// ============================================================
-// WebSocket 桥接 — 原 src/chrome/ws-controller.ts 实现移入此处，
-// 让 src/chrome 目录只保留纯接口/协议/控制器层。
-// ============================================================
 
 type SocketData = {
   clientId: number
 }
 
-type PendingRequest = {
-  method: ChromeControllerMethod
-  resolve: (value: unknown) => void
-  reject: (error: Error) => void
-  timeout: ReturnType<typeof setTimeout>
-}
-
-type ConnectionWaiter = {
-  resolve: () => void
-  reject: (error: Error) => void
-  timeout: ReturnType<typeof setTimeout>
-}
-
 const defaultPath = "/browser-control"
 const defaultHostname = "127.0.0.1"
-const defaultConnectTimeoutMs = 5000
-const defaultRequestTimeoutMs = 30000
-const defaultMaxPayloadBytes = 4 * 1024 * 1024
-
-export type DebugAppBridgeOptions = {
-  hostname?: string
-  port: number
-  path?: string
-  connectTimeoutMs?: number
-  requestTimeoutMs?: number
-  maxPayloadBytes?: number
-}
-
-class DebugAppBridge implements WsBridge {
-  private activeSocket?: Bun.ServerWebSocket<SocketData>
-  private pending = new Map<string, PendingRequest>()
-  private waiters = new Set<ConnectionWaiter>()
-  private requestSeq = 1
-  private clientSeq = 1
-  private pluginInfo?: ChromeControllerPluginInfo
-  private hostname: string
-  private port: number
-
-  readonly path: string
-  readonly connectTimeoutMs: number
-  readonly requestTimeoutMs: number
-  readonly maxPayloadBytes: number
-
-  constructor(options: DebugAppBridgeOptions) {
-    this.hostname = options.hostname ?? defaultHostname
-    this.port = options.port
-    this.path = normalizePath(options.path)
-    this.connectTimeoutMs = options.connectTimeoutMs ?? defaultConnectTimeoutMs
-    this.requestTimeoutMs = options.requestTimeoutMs ?? defaultRequestTimeoutMs
-    this.maxPayloadBytes = options.maxPayloadBytes ?? defaultMaxPayloadBytes
-  }
-
-  get endpoint(): string {
-    return `ws://${this.hostname}:${this.port}${this.path}`
-  }
-
-  get connected(): boolean {
-    return !!this.activeSocket
-  }
-
-  get plugin(): ChromeControllerPluginInfo | undefined {
-    return this.pluginInfo
-  }
-
-  waitForConnection(timeoutMs = this.connectTimeoutMs): Promise<void> {
-    if (this.activeSocket) return Promise.resolve()
-
-    return new Promise((resolve, reject) => {
-      const waiter: ConnectionWaiter = {
-        resolve,
-        reject,
-        timeout: setTimeout(() => {
-          this.waiters.delete(waiter)
-          reject(chromeControllerError(
-            "CHROME_EXTENSION_NOT_CONNECTED",
-            `Chrome 插件未在 ${timeoutMs}ms 内连接到 ${this.endpoint}`,
-          ))
-        }, timeoutMs),
-      }
-      this.waiters.add(waiter)
+const PORT = Number(process.env.DEBUG_APP_PORT ?? 5173)
+const endpoint = `ws://${defaultHostname}:${PORT}${defaultPath}`
+let clientSeq = 1
+const chromeClients = new ChromeClientManager({
+  onExtensionMessage: (message, context) => {
+    context.reply({
+      ok: false,
+      message: `调试台未实现任务消息: ${message.action ?? "unknown"}`,
     })
-  }
-
-  async request<TMethod extends ChromeControllerMethod>(
-    type: "browser-control.request",
-    method: TMethod,
-    args: ControllerArgs<TMethod>,
-  ): Promise<ControllerResult<TMethod>> {
-    await this.waitForConnection()
-    const socket = this.activeSocket
-    if (!socket) {
-      throw chromeControllerError("CHROME_EXTENSION_NOT_CONNECTED", "Chrome 插件未连接", { method })
-    }
-
-    const id = String(this.requestSeq++)
-    const payload: ChromeControllerRequest<TMethod> = {
-      type,
-      id,
-      method,
-      args,
-    }
-
-    return await new Promise<ControllerResult<TMethod>>((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        this.pending.delete(id)
-        reject(chromeControllerError(
-          "CHROME_EXTENSION_TIMEOUT",
-          `Chrome 插件执行 ${method} 超时`,
-          { method },
-        ))
-      }, this.requestTimeoutMs)
-
-      this.pending.set(id, {
-        method,
-        resolve: (value) => resolve(value as ControllerResult<TMethod>),
-        reject,
-        timeout,
-      })
-
-      try {
-        socket.send(JSON.stringify(payload))
-      } catch (error) {
-        clearTimeout(timeout)
-        this.pending.delete(id)
-        reject(chromeControllerError(
-          "CHROME_EXTENSION_DISCONNECTED",
-          "发送请求到 Chrome 插件失败",
-          { method, cause: error },
-        ))
-      }
-    })
-  }
-
-  dispose(): void {
-    this.rejectAllPending(chromeControllerError("CHROME_EXTENSION_DISCONNECTED", "Chrome WS 控制器已关闭"))
-    this.rejectAllWaiters(chromeControllerError("CHROME_EXTENSION_DISCONNECTED", "Chrome WS 控制器已关闭"))
-    this.activeSocket?.close(1000, "controller disposed")
-    this.activeSocket = undefined
-  }
-
-  // --- Public callbacks for the owning Bun server ---
-
-  /** Call from the server's fetch handler to upgrade a WS request. */
-  tryUpgrade(request: Request, server: Bun.Server<SocketData>): Response | undefined {
-    const url = new URL(request.url)
-    if (url.pathname !== this.path) return undefined
-
-    const upgraded = server.upgrade(request, {
-      data: { clientId: this.clientSeq++ },
-    })
-    if (upgraded) return undefined
-    return new Response("Expected WebSocket upgrade", { status: 426 })
-  }
-
-  /** Call from the server's websocket.open. */
-  onOpen = (socket: Bun.ServerWebSocket<SocketData>): void => {
-    if (this.activeSocket) {
-      socket.close(1013, "another Chrome extension is already connected")
-      return
-    }
-
-    this.activeSocket = socket
-    this.pluginInfo = { connectedAt: Date.now() }
-    for (const waiter of this.waiters) {
-      clearTimeout(waiter.timeout)
-      waiter.resolve()
-    }
-    this.waiters.clear()
-  }
-
-  /** Call from the server's websocket.message. */
-  onMessage = (socket: Bun.ServerWebSocket<SocketData>, message: string | Buffer): void => {
-    if (socket !== this.activeSocket) return
-
-    let parsed: ChromeControllerInboundMessage
-    try {
-      parsed = parseIncomingMessage(message, this.maxPayloadBytes)
-    } catch (error) {
-      socket.close(1003, error instanceof Error ? error.message : "invalid message")
-      return
-    }
-
-    if (parsed.type === "browser-control.hello") {
-      this.pluginInfo = {
-        name: parsed.name,
-        version: parsed.version,
-        connectedAt: this.pluginInfo?.connectedAt ?? Date.now(),
-      }
-      return
-    }
-
-    const pending = this.pending.get(parsed.id)
-    if (!pending) return
-
-    clearTimeout(pending.timeout)
-    this.pending.delete(parsed.id)
-
-    if ("error" in parsed) {
-      pending.reject(errorFromPayload(parsed.error, pending.method))
-      return
-    }
-
-    pending.resolve(parsed.result)
-  }
-
-  /** Call from the server's websocket.close. */
-  onClose = (socket: Bun.ServerWebSocket<SocketData>): void => {
-    if (socket !== this.activeSocket) return
-
-    this.activeSocket = undefined
-    this.pluginInfo = undefined
-    this.rejectAllPending(chromeControllerError(
-      "CHROME_EXTENSION_DISCONNECTED",
-      "Chrome 插件连接已断开",
-    ))
-  }
-
-  // --- internals ---
-
-  private rejectAllPending(error: Error): void {
-    for (const pending of this.pending.values()) {
-      clearTimeout(pending.timeout)
-      pending.reject(error)
-    }
-    this.pending.clear()
-  }
-
-  private rejectAllWaiters(error: Error): void {
-    for (const waiter of this.waiters) {
-      clearTimeout(waiter.timeout)
-      waiter.reject(error)
-    }
-    this.waiters.clear()
-  }
-}
-
-// ---------- 消息解析 helper ----------
-
-function normalizePath(path: string | undefined): string {
-  if (!path) return defaultPath
-  return path.startsWith("/") ? path : `/${path}`
-}
-
-function parseIncomingMessage(message: string | Buffer, maxPayloadBytes: number): ChromeControllerInboundMessage {
-  const raw = typeof message === "string" ? message : new TextDecoder().decode(message)
-  if (new TextEncoder().encode(raw).byteLength > maxPayloadBytes) {
-    throw chromeControllerError("CHROME_EXTENSION_PROTOCOL_ERROR", "Chrome 插件消息超过大小限制")
-  }
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch (error) {
-    throw chromeControllerError("CHROME_EXTENSION_PROTOCOL_ERROR", "Chrome 插件消息不是合法 JSON", { cause: error })
-  }
-
-  if (!parsed || typeof parsed !== "object") {
-    throw chromeControllerError("CHROME_EXTENSION_PROTOCOL_ERROR", "Chrome 插件消息必须是对象")
-  }
-
-  const value = parsed as Record<string, unknown>
-  if (value.type === "browser-control.hello") return value as ChromeControllerInboundMessage
-
-  if (typeof value.id !== "string" || !value.id) {
-    throw chromeControllerError("CHROME_EXTENSION_PROTOCOL_ERROR", "Chrome 插件响应缺少 id")
-  }
-  if ("error" in value) {
-    if (!isErrorPayload(value.error)) {
-      throw chromeControllerError("CHROME_EXTENSION_PROTOCOL_ERROR", "Chrome 插件 error 响应格式不正确")
-    }
-    return value as ChromeControllerInboundMessage
-  }
-  if ("result" in value) return value as ChromeControllerInboundMessage
-
-  throw chromeControllerError("CHROME_EXTENSION_PROTOCOL_ERROR", "Chrome 插件响应必须包含 result 或 error")
-}
-
-function isErrorPayload(value: unknown): value is ChromeControllerErrorPayload {
-  return !!value
-    && typeof value === "object"
-    && typeof (value as { message?: unknown }).message === "string"
-}
-
-function errorFromPayload(payload: ChromeControllerErrorPayload, method: ChromeControllerMethod): ChromeControllerError {
-  return new ChromeControllerError(payload.message, {
-    code: errorCodeFromPayload(payload.code),
-    method: payload.method || method,
-    field: payload.field,
-    cause: payload.details,
-  })
-}
-
-function errorCodeFromPayload(code: string | undefined): ChromeControllerError["code"] {
-  return code || "CHROME_EXTENSION_PROTOCOL_ERROR"
-}
+  },
+})
 
 // ============================================================
 // Debug App Server
@@ -341,7 +44,7 @@ function nextArtifactDir(method: string): string {
   return path.join(ARTIFACTS_ROOT, `${String(invokeSeq).padStart(4, "0")}-${slug}`)
 }
 
-// Lazily construct controllers so the WS bridge / browser only spin up on demand.
+// Lazily construct Playwright; Chrome extension clients connect eagerly through chromeClients.
 let playwright: BrowserController | undefined
 
 async function getPlaywright(): Promise<BrowserController> {
@@ -359,7 +62,7 @@ async function getPlaywright(): Promise<BrowserController> {
 }
 
 async function controllerFor(kind: ControllerKind): Promise<BrowserController> {
-  return kind === "extension" ? extController : await getPlaywright()
+  return kind === "extension" ? chromeClients.getDefaultController() : await getPlaywright()
 }
 
 function serializeError(error: unknown) {
@@ -375,16 +78,6 @@ function serializeError(error: unknown) {
   return { message: String(error) }
 }
 
-const PORT = Number(process.env.DEBUG_APP_PORT ?? 5173)
-
-// Eagerly start the WS bridge so the extension can connect immediately.
-const bridge = new DebugAppBridge({ port: PORT })
-const extController = new ChromeBrowserController(bridge)
-
-function getExtension(): ChromeBrowserController {
-  return extController
-}
-
 const server = Bun.serve<SocketData>({
   port: PORT,
   development: true,
@@ -394,26 +87,35 @@ const server = Bun.serve<SocketData>({
     "/": index,
   },
   websocket: {
-    open: (socket) => bridge.onOpen(socket),
-    message: (socket, message) => bridge.onMessage(socket, message),
-    close: (socket) => bridge.onClose(socket),
+    open: (socket) => {
+      chromeClients.attach(socket, { clientId: String(socket.data.clientId) })
+    },
+    message: (socket, message) => chromeClients.handleMessage(socket, message),
+    close: (socket) => chromeClients.detach(socket),
   },
   async fetch(req, srv) {
-    // 1. WebSocket upgrade at /browser-control
-    const upgraded = bridge.tryUpgrade(req, srv)
-    if (upgraded !== undefined) return upgraded
-
     const url = new URL(req.url)
+
+    // 1. WebSocket upgrade at /browser-control
+    if (url.pathname === defaultPath) {
+      const upgraded = srv.upgrade(req, {
+        data: { clientId: clientSeq++ },
+      })
+      if (upgraded) return undefined
+      return new Response("Expected WebSocket upgrade", { status: 426 })
+    }
+
     const method = req.method
 
     // 2. API routes
     if (url.pathname === "/api/status") {
+      const clients = chromeClients.listClients()
       return Response.json({
         playwright: { ready: !!playwright },
         extension: {
-          connected: extController.connected,
-          endpoint: extController.endpoint,
-          plugin: undefined,
+          connected: clients.length > 0,
+          endpoint,
+          clients,
         },
       })
     }
@@ -499,4 +201,4 @@ function mimeForExt(ext: string): string {
 
 
 console.log(`\n  browser-control 调试台  →  http://localhost:${server.port}`)
-console.log(`  WebSocket endpoint     →  ${bridge.endpoint}\n`)
+console.log(`  WebSocket endpoint     →  ${endpoint}\n`)
