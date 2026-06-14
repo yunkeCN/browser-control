@@ -2,7 +2,7 @@ stages:
   - publish
 
 .bun-publish-job:
-  image: yunke-registry.cn-hangzhou.cr.aliyuncs.com/looban/images:bun
+  image: yunke-registry.cn-hangzhou.cr.aliyuncs.com/looban/images:bun_n22b13
   before_script:
     - printf '%b\n' "$NPM_AUTH_CONTENT" >> ~/.npmrc
     - bun install --frozen-lockfile
