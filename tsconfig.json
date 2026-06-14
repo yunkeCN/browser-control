@@ -33,6 +33,7 @@
   "exclude": [
     "dist",
     "scripts",
+    "site",
     "src/**/*.test.ts",
     "src/chrome/extension/ui",
     "tests"
