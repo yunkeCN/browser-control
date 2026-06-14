@@ -65,6 +65,7 @@ export class ChromeClientManager {
 
     try {
       const parsed = parseChromeControllerInboundMessage(message, this.maxPayloadBytes)
+      if (!parsed) return
       session.handleInbound(parsed)
     } catch (error) {
       connection.close(1003, error instanceof Error ? error.message : "invalid Chrome extension message")

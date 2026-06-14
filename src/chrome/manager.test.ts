@@ -110,6 +110,53 @@ describe("ChromeClientManager", () => {
     })
   })
 
+  test("ignores non browser-control messages without closing the client", () => {
+    const manager = new ChromeClientManager()
+    const connection = new FakeConnection()
+    manager.attach(connection, { clientId: "chrome-a" })
+
+    manager.handleMessage(connection, "heartbeat")
+    manager.handleMessage(connection, JSON.stringify({
+      type: "app.event",
+      payload: { topic: "ping" },
+    }))
+    manager.handleMessage(connection, JSON.stringify({
+      type: "browser-control.message",
+      topic: "app:event",
+    }))
+
+    expect(connection.closed).toBeUndefined()
+    expect(manager.getClient("chrome-a")?.connected).toBe(true)
+  })
+
+  test("does not apply protocol payload limits to custom messages", () => {
+    const manager = new ChromeClientManager({ maxPayloadBytes: 16 })
+    const connection = new FakeConnection()
+    manager.attach(connection, { clientId: "chrome-a" })
+
+    manager.handleMessage(connection, JSON.stringify({
+      type: "app.event",
+      payload: "this custom payload is larger than the protocol limit",
+    }))
+
+    expect(connection.closed).toBeUndefined()
+    expect(manager.getClient("chrome-a")?.connected).toBe(true)
+  })
+
+  test("closes the client for malformed browser-control messages", () => {
+    const manager = new ChromeClientManager()
+    const connection = new FakeConnection()
+    manager.attach(connection, { clientId: "chrome-a" })
+
+    manager.handleMessage(connection, JSON.stringify({
+      type: "browser-control.result",
+      result: { ok: true },
+    }))
+
+    expect(connection.closed?.code).toBe(1003)
+    expect(manager.listClients()).toHaveLength(0)
+  })
+
   test("times out pending controller requests", async () => {
     const manager = new ChromeClientManager({ requestTimeoutMs: 1 })
     const connection = new FakeConnection()

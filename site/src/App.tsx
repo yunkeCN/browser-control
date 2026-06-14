@@ -391,7 +391,7 @@ await controller.navigate({ url: "https://example.com" })`}</CodePanel>
           <DocSection id="lifecycle" icon={Plug} title="协议生命周期" intro="按这个顺序接入，最容易定位问题。">
             <div className="grid gap-3">
               <LifecycleStep command="attach(connection, { clientId })" text="插件连接成功后注册客户端。重复 clientId 默认替换旧连接。" />
-              <LifecycleStep command="handleMessage(connection, message)" text="WebSocket 收到插件消息时调用。无效 payload 会关闭连接。" />
+              <LifecycleStep command="handleMessage(connection, message)" text="转交插件协议消息；非 browser-control 消息会被忽略，协议格式错误才会关闭该客户端。" />
               <LifecycleStep command="getController(clientId)" text="业务调用前选择目标浏览器。多客户端场景通过 clientId 取得对应 controller。" />
               <LifecycleStep command="controller.navigate(...)" text="controller 方法会转成 browser-control.request，并等待同 id 的 result 或 error。" />
               <LifecycleStep command="detach(connection)" text="WebSocket close 时清理连接，并让未完成请求快速失败。" />
