@@ -19,6 +19,7 @@ import { useEffect, useState } from "react"
 import extensionIcon from "../../src/chrome/extension/ui/icons/icon128.png"
 
 type Page = "home" | "docs"
+type DocsNavItem = readonly [id: string, label: string]
 
 const homePoints = [
   {
@@ -74,7 +75,11 @@ const docsGroups = [
   },
 ] as const
 
-const docsNav = docsGroups.flatMap((group) => group.items)
+const docsNav: DocsNavItem[] = []
+for (const group of docsGroups) {
+  docsNav.push(...group.items)
+}
+const extensionZipUrl = `${withTrailingSlash(import.meta.env.BASE_URL)}assets/browser-control.zip`
 
 const capabilityGroups = [
   {
@@ -190,15 +195,15 @@ function HomePage() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <a className="button button-primary" href="#docs">
               <BookOpen className="size-4" />
-              30 秒开始
+              快速开始
             </a>
             <a className="button button-ghost" href="#home-capabilities">
               <MousePointerClick className="size-4" />
               查看能力
             </a>
-            <a className="button button-quiet" href="#chrome">
+            <a className="button button-quiet" href={extensionZipUrl} download="browser-control.zip">
               <Download className="size-4" />
-              插件接入
+              下载插件
             </a>
           </div>
         </div>
@@ -355,6 +360,10 @@ await controller.screenshot({})`}</CodePanel>
           </DocSection>
 
           <DocSection id="chrome" icon={Cable} title="Chrome 插件接入" intro="Chrome 插件适合控制已经登录、带有真实用户状态的本机浏览器。你的服务端负责接收插件连接。">
+            <a className="button button-primary mb-4 w-fit" href={extensionZipUrl} download="browser-control.zip">
+              <Download className="size-4" />
+              下载 Chrome 插件 zip
+            </a>
             <CodePanel title="最小接入">{`import { ChromeClientManager } from "@yunke/browser-control/chrome"
 
 const clients = new ChromeClientManager()
@@ -678,6 +687,10 @@ function navClass(active: boolean) {
   return `rounded-full px-4 py-2 text-sm font-semibold transition focus-ring ${
     active ? "bg-ink text-paper" : "text-ink/64 hover:text-ink"
   }`
+}
+
+function withTrailingSlash(value: string) {
+  return value.endsWith("/") ? value : `${value}/`
 }
 
 export { App }

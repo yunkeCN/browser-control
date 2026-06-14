@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import { join } from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import { svelte } from "@sveltejs/vite-plugin-svelte"
@@ -8,12 +9,19 @@ import { zipSync, type Zippable } from "fflate"
 const root = join(import.meta.dir, "..")
 const extensionDir = join(root, "src", "chrome", "extension")
 const uiDir = join(extensionDir, "ui")
-const staticDir = join(root, ".static")
-const extensionOutDir = join(staticDir, "chrome-extension")
-const zipPath = join(staticDir, "browser-control.zip")
+const packageJson = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { version?: string }
+const version = packageJson.version
+if (!version) throw new Error("package.json version is required")
 
-await rm(staticDir, { recursive: true, force: true })
+const staticDir = join(root, ".static")
+const staticAssetsDir = join(staticDir, "assets")
+const extensionOutDir = join(homedir(), "Documents", "chrome-extension", "browser-control", `v${version}`)
+const zipPath = join(staticAssetsDir, "browser-control.zip")
+
+await rm(extensionOutDir, { recursive: true, force: true })
+await rm(zipPath, { force: true })
 await mkdir(extensionOutDir, { recursive: true })
+await mkdir(staticAssetsDir, { recursive: true })
 
 // 2. Bundle service worker with Bun
 const result = await Bun.build({

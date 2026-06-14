@@ -54,7 +54,7 @@
     "build": "bun run clean && bun run build:lib",
     "build:all": "bun run clean && bun run build:lib && bun run build:extension",
     "site:dev": "vite --config vite.site.config.ts",
-    "site:build": "vite build --config vite.site.config.ts",
+    "site:build": "rm -f .static/index.html .static/assets/site-* && rm -rf .static/assets/site && vite build --config vite.site.config.ts",
     "pack:dry-run": "npm pack --dry-run",
     "prepack": "bun run build",
     "preupload": "bun run clean && bun run build:extension",
