@@ -17,7 +17,16 @@ import { PlaywrightBrowserController } from "@yunke/browser-control/playwright"
 ```ts
 import { ChromeClientManager } from "@yunke/browser-control/chrome"
 
-const clients = new ChromeClientManager()
+const clients = new ChromeClientManager({
+  async onExtensionMessage(message, context) {
+    if (message.action === "run_task") {
+      // Use context.client.clientId from the attached WebSocket,
+      // not a clientId supplied by the message payload.
+      await context.controller.snapshot({})
+      context.reply({ ok: true, message: "accepted" })
+    }
+  },
+})
 
 // ws 是实现 send(data: string) / close(...) 的 WebSocket-like 连接。
 clients.attach(ws, { clientId: "chrome-a" })
@@ -54,5 +63,3 @@ npm pack --dry-run
 ```
 
 The package uses a `files` whitelist, so only `dist/**`, `README.md`, and npm-required metadata are included. `.static/**` is a deployment artifact for extension upload, not part of the npm package.
-
-

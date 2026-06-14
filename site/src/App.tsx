@@ -368,6 +368,22 @@ await controller.navigate({ url: "https://example.com" })`}</CodePanel>
               <Hint title="应用负责">WebSocket server、鉴权、路由、clientId 生成和客户端选择。</Hint>
               <Hint title="manager 负责">客户端注册、请求转发、返回分发、断开后的 pending 请求清理。</Hint>
             </div>
+            <div className="mt-4">
+              <CodePanel title="任务消息">{`const clients = new ChromeClientManager({
+  async onExtensionMessage(message, context) {
+    if (message.action !== "run_task") return
+
+    const page = await context.controller.snapshot({})
+    await runTask({
+      clientId: context.client.clientId,
+      page,
+      payload: message.payload,
+    })
+
+    context.reply({ ok: true, message: "accepted" })
+  },
+})`}</CodePanel>
+            </div>
           </DocSection>
         </DocCluster>
 
@@ -391,7 +407,7 @@ await controller.navigate({ url: "https://example.com" })`}</CodePanel>
           <DocSection id="lifecycle" icon={Plug} title="协议生命周期" intro="按这个顺序接入，最容易定位问题。">
             <div className="grid gap-3">
               <LifecycleStep command="attach(connection, { clientId })" text="插件连接成功后注册客户端。重复 clientId 默认替换旧连接。" />
-              <LifecycleStep command="handleMessage(connection, message)" text="转交插件协议消息；非 browser-control 消息会被忽略，协议格式错误才会关闭该客户端。" />
+              <LifecycleStep command="handleMessage(connection, message)" text="转交插件协议消息；browser-control.message 会进入 onExtensionMessage，其他非控制消息会被忽略。" />
               <LifecycleStep command="getController(clientId)" text="业务调用前选择目标浏览器。多客户端场景通过 clientId 取得对应 controller。" />
               <LifecycleStep command="controller.navigate(...)" text="controller 方法会转成 browser-control.request，并等待同 id 的 result 或 error。" />
               <LifecycleStep command="detach(connection)" text="WebSocket close 时清理连接，并让未完成请求快速失败。" />
@@ -432,7 +448,7 @@ await controller.navigate({ url: "https://example.com" })`}</CodePanel>
             <div className="grid gap-3 md:grid-cols-2">
               <Hint title="Controller">BrowserController、PlaywrightController、ChromeClientController。</Hint>
               <Hint title="Chrome client">ChromeClientInfo、ChromeTransportConnection、ChromeClientManagerOptions。</Hint>
-              <Hint title="Protocol">ChromeControllerRequest、ChromeControllerResultMessage、ChromeControllerErrorMessage、ChromeControllerHelloMessage。</Hint>
+              <Hint title="Protocol">ChromeControllerRequest、ChromeControllerResultMessage、ChromeControllerErrorMessage、ChromeControllerHelloMessage、ChromeControllerExtensionMessage。</Hint>
               <Hint title="Method mapping">ControllerArgs&lt;TMethod&gt; 和 ControllerResult&lt;TMethod&gt; 从 BrowserController 方法推导。</Hint>
             </div>
           </DocSection>

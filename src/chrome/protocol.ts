@@ -48,8 +48,13 @@ export type ChromeControllerHelloMessage = {
   capabilities?: string[]
 }
 
-export type ChromeControllerExtensionMessage = {
+export type ChromeControllerExtensionMessage<TPayload = unknown> = {
   type: "browser-control.message"
+  id?: string
+  action?: string
+  payload?: TPayload
+  ok?: boolean
+  message?: string
   [key: string]: unknown
 }
 
@@ -64,7 +69,7 @@ export type ChromeControllerOutboundMessage =
 export function parseChromeControllerInboundMessage(
   message: ChromeIncomingMessage,
   maxPayloadBytes: number,
-): ChromeControllerInboundMessage | undefined {
+): ChromeControllerInboundMessage | ChromeControllerExtensionMessage | undefined {
   const raw = messageToString(message)
 
   let parsed: unknown
@@ -84,7 +89,7 @@ export function parseChromeControllerInboundMessage(
     return undefined
   }
   if (type === "browser-control.message") {
-    return undefined
+    return value as ChromeControllerExtensionMessage
   }
   if (type === "browser-control.hello") {
     assertProtocolPayloadSize(raw, maxPayloadBytes)

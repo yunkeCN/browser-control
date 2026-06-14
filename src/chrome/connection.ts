@@ -1,3 +1,6 @@
+import type { ChromeControllerExtensionMessage } from "./protocol.js"
+import type BrowserController from "../schemas/controller.js"
+
 export type ChromeClientId = string
 
 /**
@@ -35,10 +38,28 @@ export type ChromeClientInfo = ChromeClientMetadata & {
   connected: boolean
 }
 
+export type ChromeExtensionMessageReply = {
+  ok: boolean
+  message?: string
+  payload?: unknown
+  action?: string
+}
+
+export type ChromeExtensionMessageContext = {
+  client: ChromeClientInfo
+  controller: BrowserController
+  connection: ChromeTransportConnection
+  reply: (response: ChromeExtensionMessageReply) => void
+}
+
 export type ChromeClientManagerOptions = {
   requestTimeoutMs?: number
   maxPayloadBytes?: number
   duplicateClientPolicy?: "replace" | "reject"
+  onExtensionMessage?: (
+    message: ChromeControllerExtensionMessage,
+    context: ChromeExtensionMessageContext,
+  ) => void | Promise<void>
 }
 
 export type AttachChromeClientOptions = {

@@ -101,39 +101,48 @@
   "clientId": "..."
 }`
 
-  const syncCookiesBody = `{
-  "task_id": "task-lx9...",
-  "url": "https://example.com/page",
-  "host": "example.com",
-  "limit": "仅用于完成当前登录态验证",
-  "cookies": {
-    "sid": "..."
-  },
-  "local_storage": {
-    "token": "..."
+  const syncCookiesMessage = `{
+  "type": "browser-control.message",
+  "id": "msg-1",
+  "action": "sync_cookies",
+  "payload": {
+    "task_id": "task-lx9...",
+    "url": "https://example.com/page",
+    "host": "example.com",
+    "limit": "仅用于完成当前登录态验证",
+    "cookies": {
+      "sid": "..."
+    },
+    "local_storage": {
+      "token": "..."
+    }
   }
 }`
 
-  const runTaskBody = `{
-  "task_id": "task-lx9...",
-  "url": "https://example.com/page",
-  "task_type": "默认",
-  "task_name": "登录流程",
-  "description": "打开首页并找到登录入口",
-  "background": false
+  const runTaskMessage = `{
+  "type": "browser-control.message",
+  "id": "msg-2",
+  "action": "run_task",
+  "payload": {
+    "task_id": "task-lx9...",
+    "url": "https://example.com/page",
+    "task_type": "默认",
+    "task_name": "登录流程",
+    "description": "打开首页并找到登录入口",
+    "background": false
+  }
 }`
 
-  const syncCookiesSuccessResponse = `{
-  "ok": true,
-  "message": "同步成功"
-}`
-
-  const runTaskSuccessResponse = `{
+  const taskSuccessMessage = `{
+  "type": "browser-control.message",
+  "id": "msg-2",
   "ok": true,
   "message": "正在执行"
 }`
 
-  const taskErrorResponse = `{
+  const taskErrorMessage = `{
+  "type": "browser-control.message",
+  "id": "msg-2",
   "ok": false,
   "message": "当前页面无法同步 cookies"
 }`
@@ -763,16 +772,15 @@
         <section class="rounded-bc border border-bc-border bg-bc-surface p-5">
           <div class="mb-4 flex items-center gap-2">
             <FileText class="h-4 w-4 text-bc-primary" aria-hidden="true" />
-            <h2 class="text-sm font-semibold">任务协议：HTTP</h2>
+            <h2 class="text-sm font-semibold">任务协议：WebSocket message</h2>
           </div>
           <div class="grid gap-4 text-sm leading-6 text-bc-muted">
-            <p>任务接口由侧栏 UI 直接根据 WebSocket endpoint 推导 HTTP origin 后发送。请求头保留 <code>Content-Type: application/json</code>，有鉴权密钥时附带 <code>Authorization: Bearer ...</code>，有 clientId 时附带 <code>X-Client-Id</code>。<code>/sync_cookies</code> 与 <code>/run_task</code> 默认返回 <code>{"{ ok: boolean, message: string }"}</code>；<code>ok=false</code> 时展示错误消息，消息为空时展示“未知错误”。</p>
+            <p>侧栏 UI 不再调用 HTTP 任务接口，而是经 service worker 复用当前 WebSocket 发送 <code>browser-control.message</code>。服务端应从 WebSocket 连接识别客户端，不从 payload 读取 clientId。响应使用相同 <code>id</code>，并返回 <code>{"{ ok: boolean, message?: string }"}</code>；<code>ok=false</code> 时侧栏展示错误消息。</p>
             <div class="grid gap-3 lg:grid-cols-2">
-              <DocBlock title="POST /sync_cookies" code={syncCookiesBody} />
-              <DocBlock title="POST /run_task" code={runTaskBody} />
-              <DocBlock title="/sync_cookies 成功返回" code={syncCookiesSuccessResponse} />
-              <DocBlock title="/run_task 成功返回" code={runTaskSuccessResponse} />
-              <DocBlock title="默认失败返回" code={taskErrorResponse} />
+              <DocBlock title="sync_cookies 请求" code={syncCookiesMessage} />
+              <DocBlock title="run_task 请求" code={runTaskMessage} />
+              <DocBlock title="成功响应" code={taskSuccessMessage} />
+              <DocBlock title="失败响应" code={taskErrorMessage} />
             </div>
           </div>
         </section>

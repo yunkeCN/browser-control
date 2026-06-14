@@ -3,11 +3,13 @@ import type {
   ChromeClientId,
   ChromeClientInfo,
   ChromeClientManagerOptions,
+  ChromeExtensionMessageReply,
   ChromeIncomingMessage,
   ChromeTransportConnection,
 } from "./connection.js"
 import type { ChromeClientController } from "./controller.js"
 import { chromeControllerError } from "./errors.js"
+import type { ChromeControllerExtensionMessage } from "./protocol.js"
 import { parseChromeControllerInboundMessage } from "./protocol.js"
 import { ChromeClientSession } from "./session.js"
 
@@ -20,11 +22,13 @@ export class ChromeClientManager {
   private requestTimeoutMs: number
   private maxPayloadBytes: number
   private duplicateClientPolicy: "replace" | "reject"
+  private onExtensionMessage: ChromeClientManagerOptions["onExtensionMessage"]
 
   constructor(options: ChromeClientManagerOptions = {}) {
     this.requestTimeoutMs = options.requestTimeoutMs ?? defaultRequestTimeoutMs
     this.maxPayloadBytes = options.maxPayloadBytes ?? defaultMaxPayloadBytes
     this.duplicateClientPolicy = options.duplicateClientPolicy ?? "replace"
+    this.onExtensionMessage = options.onExtensionMessage
   }
 
   attach(
@@ -66,6 +70,10 @@ export class ChromeClientManager {
     try {
       const parsed = parseChromeControllerInboundMessage(message, this.maxPayloadBytes)
       if (!parsed) return
+      if (parsed.type === "browser-control.message") {
+        this.handleExtensionMessage(connection, session, parsed)
+        return
+      }
       session.handleInbound(parsed)
     } catch (error) {
       connection.close(1003, error instanceof Error ? error.message : "invalid Chrome extension message")
@@ -139,5 +147,35 @@ export class ChromeClientManager {
     }
 
     session.disconnect(error)
+  }
+
+  private handleExtensionMessage(
+    connection: ChromeTransportConnection,
+    session: ChromeClientSession,
+    message: ChromeControllerExtensionMessage,
+  ): void {
+    const handler = this.onExtensionMessage
+    if (!handler) return
+
+    const reply = (response: ChromeExtensionMessageReply): void => {
+      connection.send(JSON.stringify({
+        type: "browser-control.message",
+        id: message.id,
+        ...response,
+      }))
+    }
+
+    Promise.resolve(handler(message, {
+      client: session.info,
+      controller: session.controller,
+      connection,
+      reply,
+    })).catch((error) => {
+      if (!message.id) return
+      reply({
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    })
   }
 }

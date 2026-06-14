@@ -18,7 +18,14 @@ const defaultHostname = "127.0.0.1"
 const PORT = Number(process.env.DEBUG_APP_PORT ?? 5173)
 const endpoint = `ws://${defaultHostname}:${PORT}${defaultPath}`
 let clientSeq = 1
-const chromeClients = new ChromeClientManager()
+const chromeClients = new ChromeClientManager({
+  onExtensionMessage: (message, context) => {
+    context.reply({
+      ok: false,
+      message: `调试台未实现任务消息: ${message.action ?? "unknown"}`,
+    })
+  },
+})
 
 // ============================================================
 // Debug App Server

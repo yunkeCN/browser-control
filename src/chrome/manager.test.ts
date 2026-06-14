@@ -143,6 +143,37 @@ describe("ChromeClientManager", () => {
     expect(manager.getClient("chrome-a")?.connected).toBe(true)
   })
 
+  test("dispatches extension messages with the attached client context", async () => {
+    const manager = new ChromeClientManager({
+      onExtensionMessage: (message, context) => {
+        expect(context.client.clientId).toBe("chrome-a")
+        expect(typeof context.controller.snapshot).toBe("function")
+        expect(message.action).toBe("run_task")
+        context.reply({ ok: true, message: "accepted" })
+      },
+    })
+    const connection = new FakeConnection()
+    manager.attach(connection, { clientId: "chrome-a" })
+
+    manager.handleMessage(connection, JSON.stringify({
+      type: "browser-control.message",
+      id: "msg-1",
+      action: "run_task",
+      payload: {
+        clientId: "spoofed-client",
+      },
+    }))
+    await Promise.resolve()
+
+    expect(connection.closed).toBeUndefined()
+    expect(connection.sent).toContain(JSON.stringify({
+      type: "browser-control.message",
+      id: "msg-1",
+      ok: true,
+      message: "accepted",
+    }))
+  })
+
   test("closes the client for malformed browser-control messages", () => {
     const manager = new ChromeClientManager()
     const connection = new FakeConnection()
