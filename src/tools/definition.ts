@@ -288,30 +288,17 @@ export const DownloadTool: ToolDefinition<typeof DownloadParameters> = {
   parameters: DownloadParameters,
 }
 
-export const DragParameters = Type.Union([
-  Type.Object({
-    startX: Type.Number({ description: "Start X (viewport CSS pixels)." }),
-    startY: Type.Number({ description: "Start Y (viewport CSS pixels)." }),
-    endX: Type.Number({ description: "End X (viewport CSS pixels)." }),
-    endY: Type.Number({ description: "End Y (viewport CSS pixels)." }),
-  }, {
-    description: "Drag from one viewport coordinate to another.",
-  }),
-  Type.Object({
-    startTarget: Type.String({ description: "Source element ref from `snapshot`, e.g. `@e3`." }),
-    endTarget: Type.String({ description: "Drop target element ref from `snapshot`, e.g. `@e8`." }),
-  }, {
-    description: "Drag one element onto another element.",
-  }),
-  Type.Object({
-    startTarget: Type.String({ description: "Source element ref from `snapshot`, e.g. `@e3`." }),
-    endX: Type.Number({ description: "End X (viewport CSS pixels)." }),
-    endY: Type.Number({ description: "End Y (viewport CSS pixels)." }),
-  }, {
-    description: "Drag an element to a viewport coordinate.",
-  }),
-], {
-  description: "Exactly one drag mode: coordinate→coordinate, element→element, or element→coordinate.",
+export const DragParameters = Type.Object({
+  startX: Type.Optional(Type.Number({ description: "Start X (viewport CSS pixels). Required for coordinate→coordinate mode." })),
+  startY: Type.Optional(Type.Number({ description: "Start Y (viewport CSS pixels). Required for coordinate→coordinate mode." })),
+  endX: Type.Optional(Type.Number({ description: "End X (viewport CSS pixels). Required for coordinate→coordinate and element→coordinate modes." })),
+  endY: Type.Optional(Type.Number({ description: "End Y (viewport CSS pixels). Required for coordinate→coordinate and element→coordinate modes." })),
+  startTarget: Type.Optional(Type.String({ description: "Source element ref from `snapshot`, e.g. `@e3`. Required for element→element and element→coordinate modes." })),
+  endTarget: Type.Optional(Type.String({ description: "Drop target element ref from `snapshot`, e.g. `@e8`. Required for element→element mode." })),
+}, {
+  description: "Exactly one drag mode (mutually exclusive): (1) coordinate → coordinate: all four `startX/startY/endX/endY`; " +
+    "(2) element → element: `startTarget` + `endTarget`; (3) element → coordinate: `startTarget` + `endX/endY`. " +
+    "Do not mix fields from different modes.",
 })
 
 export const DragTool: ToolDefinition<typeof DragParameters> = {
