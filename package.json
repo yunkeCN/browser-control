@@ -1,6 +1,6 @@
 {
   "name": "@yunke/browser-control",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Browser control schemas and controllers for Playwright and Chrome extension runtimes.",
   "type": "module",
   "main": "./dist/index.js",
