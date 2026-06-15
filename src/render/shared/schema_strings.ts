@@ -40,7 +40,7 @@ export const SCHEMA_STRINGS = {
   statusText: string | null;
   mimeType: string | null;
   requestBody?: string;
-  responseBdoyTypeHint?: string;
+  responseBodyTypeHint?: string;
   bodyLength: number;
   hasBody: boolean;
   bodyError: string | null;

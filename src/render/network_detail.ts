@@ -65,12 +65,12 @@ export const renderNetworkDetail: RenderFn<NetworkType.NetworkDetailResult> = as
   const respBody = await renderBody({
     label: "Response body",
     field: "response_body",
-    raw: result.responseBdoy, // schema typo, preserved
+    raw: result.responseBody,
     rootName: "ResponseBody",
     inlineBytes: responseBodyInlineBytes,
     previewBytes: responseBodyPreviewBytes,
     basePath: artifactBasePath,
-    typeHint: result.responseBdoyTypeHint,
+    typeHint: result.responseBodyTypeHint,
   })
 
   return joinSections(heading, facts, reqHeaders, respHeaders, typesSection, reqBody, respBody)
@@ -203,7 +203,17 @@ async function renderBody(args: RenderBodyArgs): Promise<string> {
   const parsed = parseJsonField(raw)
 
   if (parsed.kind === "json") {
-    // 解析成功：始终走 JSON artifact + 推导类型块 + inline 预览
+    // 小体全量内联：不写 artifact，直接展示完整 JSON + 类型推导
+    if (raw.length <= inlineBytes) {
+      const typeCode = inferTsType(parsed.value, { rootName })
+      return joinSections(
+        heading,
+        codeFence(raw, "json"),
+        `_inferred type_: \`${rootName}\``,
+        codeFence(typeCode, "ts"),
+      )
+    }
+
     const ref = await writeJsonArtifact({
       basePath,
       method: METHOD,

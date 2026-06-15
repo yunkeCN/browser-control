@@ -23,8 +23,8 @@ export type NetworkRecord = {
   statusText: string | null
   mimeType: string | null
   requestBody: string
-  responseBdoy: string
-  responseBdoyTypeHint?: string
+  responseBody: string
+  responseBodyTypeHint?: string
   requestHeaders: Record<string, string>
   responseHeaders: Record<string, string>
   responseBodyLength: number
@@ -97,7 +97,7 @@ export class NetworkRecorder {
       // 只有需要全文搜索响应体时，才等待 body 下载完成
       if (search) {
         await record.bodyPromise
-        if (!record.responseBdoy.toLowerCase().includes(search)) continue
+        if (!record.responseBody.toLowerCase().includes(search)) continue
       }
 
       filtered.push(record)
@@ -147,7 +147,7 @@ export class NetworkRecorder {
       statusText: null,
       mimeType: null,
       requestBody: request.postData() ?? "",
-      responseBdoy: "",
+      responseBody: "",
       requestHeaders: request.headers(),
       responseHeaders: {},
       responseBodyLength: 0,
@@ -175,7 +175,7 @@ export class NetworkRecorder {
     record.statusText = response.statusText()
     record.mimeType = contentType?.split(";")[0]?.trim() ?? null
     record.responseHeaders = headers
-    record.responseBdoyTypeHint = isTextualMimeType(contentType) ? "text" : "binary"
+    record.responseBodyTypeHint = isTextualMimeType(contentType) ? "text" : "binary"
     record.bodyPromise = this.captureResponseBody(record, response)
   }
 
@@ -199,9 +199,9 @@ export class NetworkRecorder {
       const body = await response.body()
       record.responseBodyLength = body.length
       if (isTextualMimeType(response.headers()["content-type"])) {
-        record.responseBdoy = body.toString("utf8")
+        record.responseBody = body.toString("utf8")
       } else {
-        record.responseBdoy = body.toString("base64")
+        record.responseBody = body.toString("base64")
       }
     } catch (error) {
       record.responseBodyError = error instanceof Error ? error.message : String(error)
@@ -225,9 +225,9 @@ export function recordToListItem(record: NetworkRecord): NetworkListItem {
     statusText: record.statusText,
     mimeType: record.mimeType,
     requestBody: record.requestBody || undefined,
-    responseBdoyTypeHint: record.responseBdoyTypeHint,
+    responseBodyTypeHint: record.responseBodyTypeHint,
     bodyLength: record.responseBodyLength,
-    hasBody: record.responseBdoy.length > 0,
+    hasBody: record.responseBody.length > 0,
     bodyError: record.responseBodyError,
   }
 }
@@ -242,8 +242,8 @@ export function recordToDetail(record: NetworkRecord): NetworkDetailResult {
     statusCode: record.statusCode,
     statusText: record.statusText,
     requestBody: record.requestBody,
-    responseBdoy: record.responseBdoy,
-    responseBdoyTypeHint: record.responseBdoyTypeHint,
+    responseBody: record.responseBody,
+    responseBodyTypeHint: record.responseBodyTypeHint,
     requestHeaders: record.requestHeaders,
     responseHeaders: record.responseHeaders,
     responseBodyLength: record.responseBodyLength,

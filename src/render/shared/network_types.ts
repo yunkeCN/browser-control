@@ -110,7 +110,7 @@ function hasContent(value: unknown): boolean {
 
 /**
  * 由 N 个 detail 装配 4 块 TS code。单样本同样安全。
- * 注意：响应体读取字段名为 `responseBdoy`（schema typo，保留）。
+ * 注意：响应体读取字段名为 `responseBody`（已修复 schema typo）。
  */
 export function buildNetworkTypeBlocks(
   details: NetworkType.NetworkDetailResult[],
@@ -121,7 +121,7 @@ export function buildNetworkTypeBlocks(
     .map((d) => parseRequestBodyForInference(d.requestBody))
     .filter(hasContent)
   const responseBodies = details
-    .map((d) => parseResponseBodyForInference(d.responseBdoy))
+    .map((d) => parseResponseBodyForInference(d.responseBody))
     .filter(hasContent)
 
   const result: NetworkTypeBlocks = {

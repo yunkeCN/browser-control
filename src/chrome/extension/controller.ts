@@ -352,7 +352,7 @@ export class ChromeExtensionBrowserController implements BrowserController {
         if (detail.tabId !== null) {
           const cdpSession = await this.cdp.session(detail.tabId)
           const { body, base64Encoded } = await this.network.fetchResponseBody(cdpSession, requestId)
-          detail.responseBdoy = base64Encoded ? `[base64:${body.length} bytes]` : body
+          detail.responseBody = base64Encoded ? `[base64:${body.length} bytes]` : body
           detail.responseBodyLength = body.length
           detail.responseBodyError = null
         }

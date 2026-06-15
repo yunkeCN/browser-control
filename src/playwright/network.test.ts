@@ -20,8 +20,8 @@ describe("network mapping", () => {
       statusText: "Created",
       mimeType: "application/json",
       requestBody: "{\"name\":\"demo\"}",
-      responseBdoy: "{\"ok\":true}",
-      responseBdoyTypeHint: "text",
+      responseBody: "{\"ok\":true}",
+      responseBodyTypeHint: "text",
       requestHeaders: { accept: "application/json" },
       responseHeaders: { "content-type": "application/json" },
       responseBodyLength: 11,
@@ -37,7 +37,7 @@ describe("network mapping", () => {
     })
     expect(recordToDetail(record)).toMatchObject({
       id: "7",
-      responseBdoy: "{\"ok\":true}",
+      responseBody: "{\"ok\":true}",
       requestHeaders: { accept: "application/json" },
     })
   })

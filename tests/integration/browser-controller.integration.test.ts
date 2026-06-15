@@ -322,7 +322,7 @@ maybeDescribe("BrowserController integration coverage", () => {
     expect(network.matched).toBeGreaterThanOrEqual(1)
     const detail = await controller.network_detail({ requestId: network.requests[0]!.id })
     expect(detail.method).toBe("POST")
-    expect(detail.responseBdoy).toContain("\"received\":true")
+    expect(detail.responseBody).toContain("\"received\":true")
 
     const tabNetwork = await controller.network_list({ tabId: page.tabId, urlFilter: "/api/save", limit: 5 })
     expect(tabNetwork.requests.length).toBeGreaterThanOrEqual(1)

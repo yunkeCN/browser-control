@@ -1,5 +1,5 @@
 /**
- * 部分 BrowserController 返回的字段是 JSON 字符串（typo: responseBdoy），
+ * 部分 BrowserController 返回的字段是 JSON 字符串（如 responseBody），
  * 这里安全解析，失败回退为纯文本。
  */
 export type ParsedField =

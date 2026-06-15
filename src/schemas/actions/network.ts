@@ -32,7 +32,7 @@ export interface NetworkListItem {
   /** 请求体内容类型提示 */
   requestBody?: string;
   /** 响应体类型暗示 */
-  responseBdoyTypeHint?: string;
+  responseBodyTypeHint?: string;
   /** 响应体字节长度 */
   bodyLength: number;
   /** 是否已获取响应体 */
@@ -81,8 +81,8 @@ export type NetworkDetailResult = {
   statusCode: number | null;
   statusText: string | null;
   requestBody: string;
-  responseBdoy: string;
-  responseBdoyTypeHint?: string;
+  responseBody: string;
+  responseBodyTypeHint?: string;
   requestHeaders: Record<string, string>;
   responseHeaders: Record<string, string>;
   responseBodyLength: number;

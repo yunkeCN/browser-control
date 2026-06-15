@@ -1,7 +1,7 @@
 /**
  * 运行时从任意 JS 值推导 TypeScript 类型定义字符串。
  *
- * 用于 responseBdoy / requestBody / evaluate.result / console 对象等
+ * 用于 responseBody / requestBody / evaluate.result / console 对象等
  * "编译期未知形态"的 artifact，附在 Markdown 里告诉 LLM artifact 内容的形状。
  *
  * 设计要点：

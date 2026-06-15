@@ -164,8 +164,8 @@ export class CdpNetworkRecorder {
       statusCode: record.statusCode,
       statusText: record.statusText,
       requestBody: record.requestBody,
-      responseBdoy: record.responseBody,
-      responseBdoyTypeHint: record.responseBdoyTypeHint,
+      responseBody: record.responseBody,
+      responseBodyTypeHint: record.responseBodyTypeHint,
       requestHeaders: record.requestHeaders,
       responseHeaders: record.responseHeaders,
       responseBodyLength: record.responseBody.length,
@@ -227,7 +227,7 @@ export class CdpNetworkRecorder {
       statusText: null,
       mimeType: null,
       requestBody: params.request.postData ?? "",
-      responseBdoyTypeHint: undefined,
+      responseBodyTypeHint: undefined,
       bodyLength: 0,
       hasBody: false,
       bodyError: null,
@@ -247,7 +247,7 @@ export class CdpNetworkRecorder {
     record.statusCode = params.response.status ?? record.statusCode
     record.statusText = params.response.statusText ?? record.statusText
     record.mimeType = params.response.mimeType?.split(";")[0]?.trim() ?? null
-    record.responseBdoyTypeHint = record.mimeType ?? undefined
+    record.responseBodyTypeHint = record.mimeType ?? undefined
   }
 
   private onLoadingFinished(params: LoadingFinishedParams): void {
