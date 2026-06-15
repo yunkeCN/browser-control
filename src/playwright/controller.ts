@@ -300,6 +300,7 @@ export class PlaywrightBrowserController implements PlaywrightController {
       const snapshot = await captureSnapshot(page, this.nextSnapshotId(), filter)
       return {
         snapshotId: snapshot.snapshotId,
+        url: page.url() || null,
         filtered: snapshot.filtered,
         frames: snapshot.frames,
         texts: snapshot.texts,

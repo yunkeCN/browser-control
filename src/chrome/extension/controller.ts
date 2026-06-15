@@ -321,7 +321,9 @@ export class ChromeExtensionBrowserController implements BrowserController {
     return await this.run("snapshot", async () => {
       validateSnapshot(args)
       const { tabId, cdpSession } = await this.activeContext("snapshot")
-      return await this.captureSnapshot(cdpSession, tabId, args)
+      const result = await this.captureSnapshot(cdpSession, tabId, args)
+      const tab = await this.chromeApi.tabs.get(tabId).catch(() => undefined)
+      return { ...result, url: tab?.url ?? null }
     })
   }
 

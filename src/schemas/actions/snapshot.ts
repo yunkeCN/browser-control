@@ -20,6 +20,8 @@ export type SnapshotArgs = {
 export type SnapshotResult = {
   /** 快照ID  */
   snapshotId: string
+  /** 当前页面 URL */
+  url: string | null;
   /** 被过滤掉的节点数 */
   filtered: number;
   /** iframe 数量 */

@@ -125,6 +125,7 @@ export async function cdpCaptureSnapshot(
   const filtered = filterSnapshotTree(roots, { ...args, viewport })
   return {
     snapshotId,
+    url: null,
     filtered: filtered.filtered,
     frames: Math.max(dom.documents.length - 1, 0),
     texts: countSnapshotTexts(filtered.tree),

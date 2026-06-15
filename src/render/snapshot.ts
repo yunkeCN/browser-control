@@ -17,6 +17,7 @@ export const renderSnapshot: RenderFn<SnapshotType.SnapshotResult> = async (
   const summary = summarizeTree(result.tree)
   const facts = kv([
     ["snapshotId", result.snapshotId],
+    ["url", result.url],
     ["filtered", result.filtered],
     ["frames", result.frames],
     ["texts", result.texts],
